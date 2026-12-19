@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import * as Tone from 'tone';
 import { createAcousticGuitar, type AcousticGuitar } from './acousticGuitar';
+import { getScaleNotes, SCALES, shouldUseFlats, type PitchClass } from './musicTheory';
 
 type Chord = { name: string; root: number; notes: number[] };
 type JamStyle = 'Rock' | 'Metal' | 'Blues' | 'Pop' | 'Ambient' | 'Punk';
@@ -18,7 +19,7 @@ const NOTE_VALUES: Record<string, number> = {
   F: 5, 'E#': 5, 'F#': 6, Gb: 6, G: 7, 'G#': 8, Ab: 8, A: 9, 'A#': 10, Bb: 10, B: 11, Cb: 11,
 };
 const STYLE_OPTIONS: JamStyle[] = ['Rock', 'Metal', 'Blues', 'Pop', 'Ambient', 'Punk'];
-const ROOT_OPTIONS = ['C', 'C#', 'D', 'Eb', 'E', 'F', 'F#', 'G', 'Ab', 'A', 'Bb', 'B'];
+const ROOT_OPTIONS: PitchClass[] = ['C', 'C#', 'D', 'Eb', 'E', 'F', 'F#', 'G', 'Ab', 'A', 'Bb', 'B'];
 const CHORD_QUALITIES = [
   { name: 'Major', suffix: '' },
   { name: 'Minor', suffix: 'm' },
@@ -35,6 +36,26 @@ const PRESETS = [
   { name: 'Blues in A', progression: 'A7 - D7 - A7 - E7' },
   { name: 'Heavy riff', progression: 'E5 - G5 - A5 - E5' },
 ];
+type ScaleName = keyof typeof SCALES;
+type ScaleBackingChord = { degree: number; quality: string };
+const SCALE_BACKING_PATTERNS: Record<ScaleName, ScaleBackingChord[]> = {
+  'Ionian (Major)': [{ degree: 0, quality: '' }, { degree: 4, quality: '' }, { degree: 5, quality: 'm' }, { degree: 3, quality: '' }],
+  Dorian: [{ degree: 0, quality: 'm' }, { degree: 3, quality: '' }, { degree: 0, quality: 'm' }, { degree: 6, quality: '' }],
+  Phrygian: [{ degree: 0, quality: 'm' }, { degree: 1, quality: '' }, { degree: 0, quality: 'm' }, { degree: 1, quality: '' }],
+  Lydian: [{ degree: 0, quality: '' }, { degree: 1, quality: '' }, { degree: 0, quality: '' }, { degree: 1, quality: '' }],
+  Mixolydian: [{ degree: 0, quality: '' }, { degree: 6, quality: '' }, { degree: 3, quality: '' }, { degree: 0, quality: '' }],
+  'Aeolian (Natural m)': [{ degree: 0, quality: 'm' }, { degree: 5, quality: '' }, { degree: 2, quality: '' }, { degree: 6, quality: '' }],
+  Locrian: [{ degree: 0, quality: 'dim' }, { degree: 1, quality: '' }, { degree: 0, quality: 'dim' }, { degree: 1, quality: '' }],
+  'Harmonic Minor': [{ degree: 0, quality: 'm' }, { degree: 3, quality: 'm' }, { degree: 4, quality: '' }, { degree: 0, quality: 'm' }],
+  'Minor Pentatonic': [{ degree: 0, quality: 'm' }, { degree: 2, quality: 'sus4' }, { degree: 0, quality: 'm' }, { degree: 2, quality: 'sus4' }],
+  'Major Pentatonic': [{ degree: 0, quality: '' }, { degree: 3, quality: 'sus4' }, { degree: 0, quality: '' }, { degree: 3, quality: 'sus4' }],
+  Blues: [{ degree: 0, quality: '7' }, { degree: 2, quality: '7' }, { degree: 0, quality: '7' }, { degree: 4, quality: '7' }],
+  Altered: [{ degree: 0, quality: '7alt' }, { degree: 0, quality: '7alt' }, { degree: 0, quality: '7alt' }, { degree: 0, quality: '7alt' }],
+  'Melodic Minor': [{ degree: 0, quality: 'm' }, { degree: 3, quality: '' }, { degree: 4, quality: '' }, { degree: 0, quality: 'm' }],
+  'Whole Tone': [{ degree: 0, quality: 'aug' }, { degree: 1, quality: 'aug' }, { degree: 0, quality: 'aug' }, { degree: 1, quality: 'aug' }],
+  'Diminished (H-W)': [{ degree: 0, quality: '7b9' }, { degree: 0, quality: '7b9' }, { degree: 0, quality: '7b9' }, { degree: 0, quality: '7b9' }],
+  'Diminished (W-H)': [{ degree: 0, quality: 'dim7' }, { degree: 0, quality: 'dim7' }, { degree: 0, quality: 'dim7' }, { degree: 0, quality: 'dim7' }],
+};
 
 function parseChord(token: string): Chord | null {
   const match = token.trim().match(/^([A-G](?:#|b)?)(.*)$/i);
@@ -43,8 +64,12 @@ function parseChord(token: string): Chord | null {
   const pitch = NOTE_VALUES[rootName];
   if (pitch === undefined) return null;
   const suffix = match[2].toLowerCase();
-  let intervals = suffix.includes('dim') ? [0, 3, 6] : suffix.includes('sus2') ? [0, 2, 7] : suffix.includes('sus4') ? [0, 5, 7] : suffix.includes('aug') || suffix === '+' ? [0, 4, 8] : suffix.includes('m') && !suffix.includes('maj') ? [0, 3, 7] : [0, 4, 7];
   const bassRoot = 36 + pitch;
+  if (suffix.includes('alt')) {
+    const alteredDominant = [0, 4, 6, 8, 10, 13, 15];
+    return { name: token.trim(), root: bassRoot, notes: alteredDominant.map((interval) => bassRoot + 12 + interval) };
+  }
+  let intervals = suffix.includes('dim') ? [0, 3, 6] : suffix.includes('sus2') ? [0, 2, 7] : suffix.includes('sus4') ? [0, 5, 7] : suffix.includes('aug') || suffix === '+' ? [0, 4, 8] : suffix.includes('m') && !suffix.includes('maj') ? [0, 3, 7] : [0, 4, 7];
   if (suffix === '5') intervals = [0, 7];
   if (suffix === '6' || suffix === 'm6') intervals = [...intervals, 9];
   const addedNinth = suffix.includes('add9');
@@ -52,8 +77,9 @@ function parseChord(token: string): Chord | null {
   const hasSeventh = suffix.includes('7') || extended;
   const majorSeventh = suffix.includes('maj7') || suffix.includes('maj9') || suffix.includes('maj11') || suffix.includes('maj13');
   const seventh = majorSeventh ? 11 : suffix.includes('dim7') ? 9 : 10;
+  const ninth = suffix.includes('b9') ? 13 : suffix.includes('#9') ? 15 : 14;
   if (hasSeventh) intervals = [...intervals, seventh];
-  if (addedNinth || extended) intervals = [...intervals, 14];
+  if (addedNinth || extended) intervals = [...intervals, ninth];
   if (suffix.includes('11')) intervals = [...intervals, 17];
   if (suffix.includes('13')) intervals = [...intervals, 21];
   return { name: token.trim(), root: bassRoot, notes: intervals.map((interval) => bassRoot + 12 + interval) };
@@ -89,6 +115,8 @@ export default function JamStudio() {
   const [progression, setProgression] = useState('Am - F - C - G');
   const [chordRoot, setChordRoot] = useState('A');
   const [chordQuality, setChordQuality] = useState('m');
+  const [backingRoot, setBackingRoot] = useState<PitchClass>('A');
+  const [backingScale, setBackingScale] = useState<ScaleName>('Aeolian (Natural m)');
   const [style, setStyle] = useState<JamStyle>('Rock');
   const [tempo, setTempo] = useState(96);
   const [barsPerChord, setBarsPerChord] = useState(1);
@@ -207,6 +235,15 @@ export default function JamStudio() {
     setError('');
   };
 
+  const loadScaleBacking = () => {
+    const scaleNotes = getScaleNotes(backingRoot, SCALES[backingScale], shouldUseFlats(backingRoot, backingScale));
+    const scaleProgression = SCALE_BACKING_PATTERNS[backingScale]
+      .map(({ degree, quality }) => `${scaleNotes[degree] ?? backingRoot}${quality}`)
+      .join(' - ');
+    setProgression(scaleProgression);
+    setError('');
+  };
+
   return (
     <main className="jam-page">
       <header className="feature-heading">
@@ -237,6 +274,15 @@ export default function JamStudio() {
           <details className="progression-options">
             <summary>Start from a preset</summary>
             <div className="preset-list">{PRESETS.map((preset) => <button key={preset.name} disabled={playing} onClick={() => { setProgression(preset.progression); setError(''); }}><b>{preset.name}</b><small>{preset.progression}</small></button>)}</div>
+          </details>
+
+          <details className="scale-backing-options">
+            <summary>Build a backing for a scale</summary>
+            <div className="scale-backing-builder">
+              <label className="control-field"><span>ROOT</span><select value={backingRoot} disabled={playing} onChange={(event) => setBackingRoot(event.target.value as PitchClass)}>{ROOT_OPTIONS.map((note) => <option key={note}>{note}</option>)}</select></label>
+              <label className="control-field"><span>SCALE</span><select value={backingScale} disabled={playing} onChange={(event) => setBackingScale(event.target.value as ScaleName)}>{Object.keys(SCALES).map((scaleName) => <option key={scaleName}>{scaleName}</option>)}</select></label>
+              <button type="button" className="primary-button scale-backing-load" disabled={playing} onClick={loadScaleBacking}>Load {backingRoot} {backingScale} backing</button>
+            </div>
           </details>
 
           <details className="manual-progression">
@@ -270,6 +316,14 @@ export default function JamStudio() {
             {!validChords.length && <span className="empty-result">Your chords will appear here.</span>}
           </div>
           <p className="jam-note">Acoustic guitar-model tones are generated in your browser.</p>
+          <details className="jam-help">
+            <summary>Quick help: improvising</summary>
+            <ul>
+              <li>Start with the root or a note from the current chord.</li>
+              <li>Connect chord tones with nearby scale notes.</li>
+              <li>Repeat a short phrase, vary it, and leave space.</li>
+            </ul>
+          </details>
         </section>
       </div>
     </main>

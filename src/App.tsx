@@ -76,6 +76,7 @@ function App() {
   const [root, setRoot] = useState<PitchClass>('A');
   const [scale, setScale] = useState<keyof typeof SCALES>('Ionian (Major)');
   const [scalePreviewPlaying, setScalePreviewPlaying] = useState(false);
+  const [scalePreviewStep, setScalePreviewStep] = useState<number | null>(null);
   const [tuningName, setTuningName] = useState('Standard E');
   const [savedTunings, setSavedTunings] = useState<SavedTuning[]>(() => readStorage('fretboard-custom-tunings', []));
   const [fretboardMode, setFretboardMode] = useState<FretboardMode>('scale');
@@ -115,7 +116,10 @@ function App() {
   const targetLabel = challenge ? noteNameForMidi(challenge.targetPitch) : '';
   const scaleIntervals = SCALES[scale];
   const scaleNotes = getScaleNotes(root, scaleIntervals, shouldUseFlats(root, scale));
+  const scalePreviewOffsets = [...scaleIntervals, 12];
+  const scalePreviewNotes = [...scaleNotes, scaleNotes[0] ?? root];
   const scaleRootMidi = 60 + pitchClassToIndex(root);
+  const scalePreviewMidi = scalePreviewStep === null ? null : scaleRootMidi + scalePreviewOffsets[scalePreviewStep];
 
   useEffect(() => {
     localStorage.setItem('fretboard-custom-tunings', JSON.stringify(savedTunings));
@@ -174,6 +178,7 @@ function App() {
     scalePreviewTimersRef.current.forEach(window.clearTimeout);
     scalePreviewTimersRef.current = [];
     setScalePreviewPlaying(false);
+    setScalePreviewStep(null);
   };
 
   const playScalePreview = async () => {
@@ -182,15 +187,21 @@ function App() {
     setScalePreviewPlaying(true);
     await Tone.start();
     if (run !== scalePreviewRunRef.current) return;
-    const sequence = [...scaleIntervals.map((offset) => scaleRootMidi + offset), scaleRootMidi + 12];
+    const sequence = scalePreviewOffsets.map((offset) => scaleRootMidi + offset);
     const stepDuration = 430;
     sequence.forEach((midi, index) => {
       scalePreviewTimersRef.current.push(window.setTimeout(() => {
         if (run !== scalePreviewRunRef.current) return;
+        setScalePreviewStep(index);
         void playNote(midi);
-        if (index === sequence.length - 1) setScalePreviewPlaying(false);
       }, index * stepDuration));
     });
+    scalePreviewTimersRef.current.push(window.setTimeout(() => {
+      if (run !== scalePreviewRunRef.current) return;
+      scalePreviewTimersRef.current = [];
+      setScalePreviewPlaying(false);
+      setScalePreviewStep(null);
+    }, sequence.length * stepDuration));
   };
 
   const auditionSelectedNotes = (arpeggio: boolean) => {
@@ -282,11 +293,11 @@ function App() {
   return (
     <div className="app">
       <header className="topbar">
-        <button className="brand-mark" onClick={() => setActiveView('home')} aria-label="Fretboard Logic home">
+        <button className="brand-mark" onClick={() => { stopScalePreview(); setActiveView('home'); }} aria-label="Fretboard Logic home">
           <span className="brand-symbol" aria-hidden="true">F</span><span>Fretboard Logic</span>
         </button>
         <nav className="main-nav" aria-label="Main navigation">
-          {(['home', 'practice', 'fretboard', 'jam'] as View[]).map((view) => <button key={view} className={activeView === view ? 'active' : ''} onClick={() => setActiveView(view)}>{view === 'home' ? 'Home' : view === 'fretboard' ? 'Fretboard' : view === 'practice' ? 'Practice' : 'Jam Studio'}</button>)}
+          {(['home', 'practice', 'fretboard', 'jam'] as View[]).map((view) => <button key={view} className={activeView === view ? 'active' : ''} onClick={() => { if (view !== activeView) stopScalePreview(); setActiveView(view); }}>{view === 'home' ? 'Home' : view === 'fretboard' ? 'Fretboard' : view === 'practice' ? 'Practice' : 'Jam Studio'}</button>)}
         </nav>
         <div className="topbar-actions">
           {activeView === 'fretboard' && <button className="icon-button drawer-toggle" onClick={() => setShowControls((value) => !value)} aria-expanded={showControls}>Setup</button>}
@@ -310,11 +321,16 @@ function App() {
             </div>
           </div>
           {fretboardMode === 'scale' && <section className="scale-study" aria-label={`${root} ${scale} scale information`}>
-            <div className="scale-study-heading"><div><span className="eyebrow">SCALE STUDY</span><h2>{root} {scale}</h2><p>{SCALE_DESCRIPTIONS[scale] ?? 'A distinct pitch collection with its own interval pattern and character.'}</p></div><div className="scale-study-meta"><span>{scaleIntervals.length} NOTES</span><span>{scaleIntervals.at(-1)} SEMITONE SPAN</span></div></div>
-            <div className="scale-note-row" aria-label="Scale notes and degrees">
-              {scaleNotes.map((noteName, index) => <button className={`scale-note-card ${index === 0 ? 'scale-tonic' : ''}`} key={`${noteName}-${index}`} onClick={() => { void playNote(scaleRootMidi + scaleIntervals[index]); }} title={`Play ${noteName}, scale degree ${SCALE_DEGREES[scaleIntervals[index]]}`}>
-                <span className="scale-note-degree">{SCALE_DEGREES[scaleIntervals[index]]}</span><b>{noteName}</b>
-              </button>)}
+            <div className="scale-study-heading"><div><span className="eyebrow">SCALE STUDY</span><h2>{root} {scale}</h2><p>{SCALE_DESCRIPTIONS[scale] ?? 'A distinct pitch collection with its own interval pattern and character.'}</p></div><div className="scale-study-meta"><span>{scaleIntervals.length} SCALE DEGREES</span><span>{scalePreviewOffsets.length} PREVIEW NOTES</span></div></div>
+            <div className="scale-note-row" role="group" aria-label={`${root} ${scale} preview, ${scalePreviewNotes.length} notes ascending to the octave`}>
+              {scalePreviewNotes.map((noteName, index) => {
+                const isOctave = index === scaleIntervals.length;
+                const degree = isOctave ? '8' : SCALE_DEGREES[scalePreviewOffsets[index]];
+                const isActive = scalePreviewStep === index;
+                return <button className={`scale-note-card ${index === 0 || isOctave ? 'scale-tonic' : ''} ${isActive ? 'scale-preview-active' : ''}`} key={`${noteName}-${index}`} onClick={() => { stopScalePreview(); void playNote(scaleRootMidi + scalePreviewOffsets[index]); }} title={`Play ${noteName}, scale degree ${degree}`} aria-current={isActive ? 'step' : undefined}>
+                  <span className="scale-note-degree">{degree}</span><b>{noteName}</b>
+                </button>;
+              })}
             </div>
             <div className="scale-study-footer"><div className="scale-formula"><span>FORMULA</span><b>{scaleIntervals.map((offset) => SCALE_DEGREES[offset]).join(' · ')}</b></div><button className="scale-preview-button" onClick={scalePreviewPlaying ? stopScalePreview : () => { void playScalePreview(); }} aria-label={scalePreviewPlaying ? 'Stop scale preview' : 'Play scale preview'}><span className={scalePreviewPlaying ? 'preview-stop-icon' : 'preview-play-icon'} />{scalePreviewPlaying ? 'STOP PREVIEW' : 'PLAY SCALE'}<small>↑ OCTAVE</small></button></div>
           </section>}
@@ -324,7 +340,7 @@ function App() {
         </section>
 
         <section className="neck-section">
-          <div className="neck-heading"><div><span className="eyebrow">{fretboardMode === 'scale' ? `${root} · ${scale}` : 'CHROMATIC · ALL NOTES'}</span><h2>Fretboard</h2></div><div className="neck-actions"><div className="fretboard-mode" role="group" aria-label="Fretboard view"><button className={fretboardMode === 'scale' ? 'active' : ''} aria-pressed={fretboardMode === 'scale'} onClick={() => setFretboardMode('scale')}>Scale</button><button className={fretboardMode === 'chromatic' ? 'active' : ''} aria-pressed={fretboardMode === 'chromatic'} onClick={() => setFretboardMode('chromatic')}>Chromatic</button></div>{fretboardMode === 'scale' && <label className="overlay-select"><span>POSITION</span><select value={overlay} onChange={(event) => setOverlay(event.target.value as Overlay)}><option value="off">No overlay</option><optgroup label="CAGED positions"><option value="C">C shape · frets 0–4</option><option value="A">A shape · frets 2–6</option><option value="G">G shape · frets 4–8</option><option value="E">E shape · frets 5–9</option><option value="D">D shape · frets 7–11</option></optgroup><option value="3NPS">3 notes per string</option></select></label>}<button className="icon-button drawer-toggle" onClick={() => setShowTools((value) => !value)} aria-label={showTools ? 'Hide practice tools' : 'Show practice tools'} aria-pressed={showTools}>{showTools ? 'Hide tools' : 'Show tools'}</button></div></div>
+          <div className="neck-heading"><div><span className="eyebrow">{fretboardMode === 'scale' ? `${root} · ${scale}` : 'CHROMATIC · ALL NOTES'}</span><h2>Fretboard</h2></div><div className="neck-actions"><div className="fretboard-mode" role="group" aria-label="Fretboard view"><button className={fretboardMode === 'scale' ? 'active' : ''} aria-pressed={fretboardMode === 'scale'} onClick={() => setFretboardMode('scale')}>Scale</button><button className={fretboardMode === 'chromatic' ? 'active' : ''} aria-pressed={fretboardMode === 'chromatic'} onClick={() => { stopScalePreview(); setFretboardMode('chromatic'); }}>Chromatic</button></div>{fretboardMode === 'scale' && <label className="overlay-select"><span>POSITION</span><select value={overlay} onChange={(event) => setOverlay(event.target.value as Overlay)}><option value="off">No overlay</option><optgroup label="CAGED positions"><option value="C">C shape · frets 0–4</option><option value="A">A shape · frets 2–6</option><option value="G">G shape · frets 4–8</option><option value="E">E shape · frets 5–9</option><option value="D">D shape · frets 7–11</option></optgroup><option value="3NPS">3 notes per string</option></select></label>}<button className="icon-button drawer-toggle" onClick={() => setShowTools((value) => !value)} aria-label={showTools ? 'Hide practice tools' : 'Show practice tools'} aria-pressed={showTools}>{showTools ? 'Hide tools' : 'Show tools'}</button></div></div>
           <div className="neck-meta"><span className="tuning-chip">{tuningName}</span><span>{tuning.length} STRINGS</span><span>FRETS 0—24</span>{fretboardMode === 'chromatic' && <span className="chromatic-caption">NOTE NAMES</span>}</div>
           <div className="fretboard-scroll"><div className={`fretboard ${fretboardMode === 'chromatic' ? 'chromatic' : ''}`} style={{ '--string-count': tuning.length } as React.CSSProperties}>
             <div className="fret-numbers"><div className="string-label empty-label" />{Array.from({ length: 25 }, (_, fret) => <div key={fret} className={`fret-num ${fret === 0 ? 'nut-col' : ''}`}>{fret}</div>)}</div>
@@ -333,10 +349,11 @@ function App() {
               {stringFrets.map((note) => {
                 const noteKey = `${note.stringIndex}:${note.fret}`;
                 const visible = fretboardMode === 'chromatic' || note.isInScale || !hideOutOfScale;
+                const isScalePreviewNote = scalePreviewMidi === note.midi;
                 const noteStyle = fretboardMode === 'chromatic'
                   ? `chromatic-note ${selectedNotes.includes(noteKey) ? 'chosen' : ''}`
                   : `${note.isInScale ? note.degreeFunction ?? 'tension' : 'muted'} ${selectedNotes.includes(noteKey) ? 'chosen' : ''} ${getOverlayState(note)}`;
-                return <button key={note.fret} className={`fret-cell ${note.fret === 0 ? 'nut-col' : ''} ${FRET_MARKERS.has(note.fret) || DOUBLE_MARKERS.has(note.fret) ? 'has-marker' : ''} ${getOverlayState(note)}`} onClick={() => handleFretClick(note)} title={`${note.noteName}${note.octave} · ${note.intervalLabel ?? 'outside scale'} · fret ${note.fret}`} aria-label={`${note.noteName}${note.octave}, fret ${note.fret}, string ${note.stringIndex + 1}`} aria-pressed={selectedNotes.includes(noteKey)}>
+                return <button key={note.fret} className={`fret-cell ${note.fret === 0 ? 'nut-col' : ''} ${FRET_MARKERS.has(note.fret) || DOUBLE_MARKERS.has(note.fret) ? 'has-marker' : ''} ${getOverlayState(note)} ${isScalePreviewNote ? 'scale-preview-active' : ''}`} onClick={() => handleFretClick(note)} title={`${note.noteName}${note.octave} · ${note.intervalLabel ?? 'outside scale'} · fret ${note.fret}`} aria-label={`${note.noteName}${note.octave}, fret ${note.fret}, string ${note.stringIndex + 1}`} aria-pressed={selectedNotes.includes(noteKey)} aria-current={isScalePreviewNote ? 'step' : undefined}>
                   {(visualIndex === Math.floor(tuning.length / 2) && FRET_MARKERS.has(note.fret)) && <span className="inlay single" />}
                   {(visualIndex === Math.floor(tuning.length / 2) && DOUBLE_MARKERS.has(note.fret)) && <span className="inlay double" />}
                   {visible && <span className={`note-dot ${noteStyle}`}>

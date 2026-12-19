@@ -859,6 +859,34 @@ figure {
 .manual-progression[open] summary,
 .mix-options[open] summary { margin-bottom: 11px; }
 
+.scale-backing-options {
+  margin-top: 12px;
+  border-top: 1px solid var(--line);
+}
+
+.scale-backing-options summary,
+.jam-help summary {
+  padding: 14px 2px 4px;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 620;
+  cursor: pointer;
+}
+
+.scale-backing-options summary:hover,
+.jam-help summary:hover { color: var(--accent-strong); }
+.scale-backing-options[open] summary { margin-bottom: 11px; }
+
+.scale-backing-builder {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.scale-backing-builder .control-field > span { font-size: 9px; }
+.scale-backing-builder .control-field select { height: 40px; }
+.scale-backing-load { grid-column: 1 / -1; min-height: 40px; }
+
 .preset-list {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -932,6 +960,21 @@ figure {
 .jam-arrangement .section-title { align-items: start; }
 .jam-arrangement .section-title .eyebrow { margin-bottom: 5px; }
 .jam-note { margin: 14px 2px 0; color: var(--faint); font-size: 10px; line-height: 1.5; }
+
+.jam-help {
+  margin-top: 13px;
+  border-top: 1px solid var(--line);
+}
+
+.jam-help ul {
+  display: grid;
+  gap: 7px;
+  margin: 10px 2px 2px;
+  padding-left: 18px;
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.5;
+}
 
 .jam-mix { display: grid; gap: 8px; }
 .mix-channel {
@@ -1010,6 +1053,9 @@ figure {
 .scale-note-degree { color: var(--muted); font: 700 9px/1 var(--font-display); }
 .scale-note-card b { color: var(--ink); font: 700 17px/1 var(--font-display); }
 .scale-tonic .scale-note-degree, .scale-tonic b { color: var(--root); }
+.scale-note-card.scale-preview-active { transform: translateY(-2px); border-color: var(--display-cyan); background: linear-gradient(180deg, var(--active-control-top), var(--forest)); box-shadow: inset 0 1px 0 rgba(255,255,255,.12), 0 0 0 1px var(--display-cyan), 0 0 12px rgba(76,201,240,.3); }
+.scale-note-card.scale-preview-active .scale-note-degree,
+.scale-note-card.scale-preview-active b { color: var(--ink); }
 .scale-study-footer { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--control-edge-soft); }
 .scale-formula { min-width: 0; display: flex; align-items: baseline; flex-wrap: wrap; gap: 8px; }
 .scale-formula span { color: var(--faint); font-size: 8px; font-weight: 700; letter-spacing: .08em; }
@@ -1281,6 +1327,8 @@ figure {
   .jam-controls .section-title h2 { font-size: 16px; }
   .chord-builder { grid-template-columns: 80px minmax(0, 1fr); gap: 8px; padding: 11px; }
   .add-chord-button { grid-column: 1 / -1; justify-content: center; }
+  .scale-backing-builder { grid-template-columns: minmax(0, 1fr); }
+  .scale-backing-load { grid-column: auto; }
   .jam-settings { gap: 10px; }
   .jam-actions { display: grid; grid-template-columns: 1fr auto; gap: 7px; }
   .jam-actions .secondary-button { min-width: 0; padding-inline: 12px; }

@@ -15,11 +15,11 @@ npm run dev
 - Technique library with beginner-to-advanced exercises, including six sweep-picking patterns
 - Interactive six-string tablature with note highlighting during exercise playback
 - Browser-generated acoustic guitar-model tones for fretboard notes, chord playbacks, exercise previews, and Jam Studio
-- Click-to-build Jam Studio progressions with optional manual editing, tempo, loop length, and six backing styles
+- Jam Studio with manual and scale-specific backing progressions, tempo, loop length, six backing styles, and quick improvisation guidance
 - Full-width 24-fret map with scale and chromatic note-name views; practice and chord tools sit below the neck
 - A responsive, graphite rack-inspired interface with tactile controls and backlit practice readouts
 - Standard, alternate, seven-string, and saved custom tunings
-- Scale and mode maps with harmonic-function colors
+- Scale and mode maps with note-by-note audio previews, live fretboard highlighting, and harmonic-function colors
 - CAGED and 3-notes-per-string position overlays
 - Reverse chord finder and progression Roman-numeral view
 - Root drone, metronome, note playback, chord strumming, and arpeggiation

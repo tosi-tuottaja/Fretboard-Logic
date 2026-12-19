@@ -554,6 +554,19 @@ body {
   background: rgba(76, 201, 240, .13);
 }
 
+.app .fret-cell.scale-preview-active {
+  background: rgba(76, 201, 240, .26);
+}
+
+.app .fret-cell.scale-preview-active .note-dot {
+  outline: 2px solid var(--display-cyan);
+  outline-offset: 3px;
+  box-shadow: 0 0 8px rgba(76, 201, 240, .72);
+  opacity: 1;
+  filter: none;
+  transform: scale(1.12);
+}
+
 .app .note-dot {
   color: var(--primary-ink);
   border-color: rgba(255, 255, 255, .38);
