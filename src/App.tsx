@@ -4,10 +4,12 @@ import {
   TUNINGS,
   SCALES,
   identifyChords,
+  getScaleNotes,
   mapScaleToFretboard,
   makeCustomTuning,
   noteNameForMidi,
   pitchClassToIndex,
+  shouldUseFlats,
   type MappedFretNote,
   type PitchClass,
 } from './musicTheory';
@@ -28,6 +30,25 @@ type SavedTuning = { name: string; pitches: number[] };
 
 const ROOTS: PitchClass[] = ['C', 'C#', 'D', 'Eb', 'E', 'F', 'F#', 'G', 'Ab', 'A', 'Bb', 'B'];
 const INTERVALS = ['R', 'b2', '2', 'b3', '3', '4', 'b5', '5', '#5', '6', 'b7', '7'];
+const SCALE_DEGREES = ['1', 'b2', '2', 'b3', '3', '4', 'b5', '5', '#5', '6', 'b7', '7'];
+const SCALE_DESCRIPTIONS: Record<string, string> = {
+  'Ionian (Major)': 'The familiar major sound: bright, settled, and built around a strong tonic.',
+  Dorian: 'A minor sound with a raised 6th, often heard in jazz, funk, and modal grooves.',
+  Phrygian: 'A dark minor sound defined by its half-step above the tonic.',
+  Lydian: 'A bright major sound with a raised 4th and a spacious, floating quality.',
+  Mixolydian: 'A major sound with a lowered 7th, central to blues and dominant harmony.',
+  'Aeolian (Natural m)': 'The natural minor scale: familiar, moody, and strongly tonic-centered.',
+  Locrian: 'A tense, unstable mode with a lowered 2nd and diminished 5th.',
+  'Harmonic Minor': 'A minor scale with a raised 7th, creating a strong pull back to the tonic.',
+  'Minor Pentatonic': 'A five-note minor framework used widely in blues, rock, and improvisation.',
+  'Major Pentatonic': 'A five-note major framework with a clear, open sound and few half-steps.',
+  Blues: 'A minor pentatonic foundation with an added blue note for extra tension and release.',
+  Altered: 'A dominant scale rich in altered tensions, commonly used over altered seventh chords.',
+  'Melodic Minor': 'A minor scale with raised 6th and 7th degrees, useful for modern jazz harmony.',
+  'Whole Tone': 'A symmetrical six-note scale made entirely of whole steps, with no strong leading tone.',
+  'Diminished (H-W)': 'An eight-note half-whole pattern often used over dominant seventh chords.',
+  'Diminished (W-H)': 'An eight-note whole-half pattern with a symmetrical diminished quality.',
+};
 const FRET_MARKERS = new Set([3, 5, 7, 9, 15, 17, 19, 21]);
 const DOUBLE_MARKERS = new Set([12, 24]);
 const DRILLS: { id: DrillId; rank: string; title: string; detail: string }[] = [
@@ -54,6 +75,7 @@ function App() {
   const [activeView, setActiveView] = useState<View>('home');
   const [root, setRoot] = useState<PitchClass>('A');
   const [scale, setScale] = useState<keyof typeof SCALES>('Ionian (Major)');
+  const [scalePreviewPlaying, setScalePreviewPlaying] = useState(false);
   const [tuningName, setTuningName] = useState('Standard E');
   const [savedTunings, setSavedTunings] = useState<SavedTuning[]>(() => readStorage('fretboard-custom-tunings', []));
   const [fretboardMode, setFretboardMode] = useState<FretboardMode>('scale');
@@ -79,6 +101,8 @@ function App() {
   const synthRef = useRef<AcousticGuitar | null>(null);
   const droneRef = useRef<Tone.Synth | null>(null);
   const metronomeRef = useRef<Tone.Synth | null>(null);
+  const scalePreviewTimersRef = useRef<number[]>([]);
+  const scalePreviewRunRef = useRef(0);
 
   const tuning = savedTunings.find((item) => item.name === tuningName)?.pitches ?? TUNINGS[tuningName] ?? TUNINGS['Standard E'];
   const fretboard = useMemo(() => [...mapScaleToFretboard(tuning, root, scale, 24)].reverse(), [tuning, root, scale]);
@@ -89,6 +113,9 @@ function App() {
   const chordMatches = useMemo(() => identifyChords(selectedMidi), [selectedMidi]);
   const progressionAnalysis = useMemo(() => analyzeProgression(progression, root, scale), [progression, root, scale]);
   const targetLabel = challenge ? noteNameForMidi(challenge.targetPitch) : '';
+  const scaleIntervals = SCALES[scale];
+  const scaleNotes = getScaleNotes(root, scaleIntervals, shouldUseFlats(root, scale));
+  const scaleRootMidi = 60 + pitchClassToIndex(root);
 
   useEffect(() => {
     localStorage.setItem('fretboard-custom-tunings', JSON.stringify(savedTunings));
@@ -104,6 +131,8 @@ function App() {
   }, [progression]);
 
   useEffect(() => () => {
+    scalePreviewRunRef.current += 1;
+    scalePreviewTimersRef.current.forEach(window.clearTimeout);
     synthRef.current?.dispose();
     droneRef.current?.dispose();
     metronomeRef.current?.dispose();
@@ -138,6 +167,30 @@ function App() {
     await Tone.start();
     if (!synthRef.current) synthRef.current = createAcousticGuitar(10);
     synthRef.current.pluckFrequency(Tone.Frequency(midi, 'midi').toFrequency());
+  };
+
+  const stopScalePreview = () => {
+    scalePreviewRunRef.current += 1;
+    scalePreviewTimersRef.current.forEach(window.clearTimeout);
+    scalePreviewTimersRef.current = [];
+    setScalePreviewPlaying(false);
+  };
+
+  const playScalePreview = async () => {
+    stopScalePreview();
+    const run = scalePreviewRunRef.current;
+    setScalePreviewPlaying(true);
+    await Tone.start();
+    if (run !== scalePreviewRunRef.current) return;
+    const sequence = [...scaleIntervals.map((offset) => scaleRootMidi + offset), scaleRootMidi + 12];
+    const stepDuration = 430;
+    sequence.forEach((midi, index) => {
+      scalePreviewTimersRef.current.push(window.setTimeout(() => {
+        if (run !== scalePreviewRunRef.current) return;
+        void playNote(midi);
+        if (index === sequence.length - 1) setScalePreviewPlaying(false);
+      }, index * stepDuration));
+    });
   };
 
   const auditionSelectedNotes = (arpeggio: boolean) => {
@@ -245,17 +298,26 @@ function App() {
         : activeView === 'jam' ? <JamStudio />
         : <main className={`workspace ${showTools ? '' : 'tools-hidden'}`}>
         <section className={`setup-drawer ${showControls ? '' : 'collapsed'}`} aria-label="Fretboard setup">
-          <div className="drawer-heading"><div><span className="eyebrow">FRETBOARD SETUP</span><h1>Fretboard settings</h1></div><button className="drawer-close" onClick={() => setShowControls(false)} aria-label="Collapse setup">−</button></div>
+          <div className="drawer-heading"><div><span className="eyebrow">FRETBOARD SETUP</span><h1>Fretboard settings</h1></div></div>
           <div className={`setup-grid ${fretboardMode === 'chromatic' ? 'chromatic-mode' : ''}`}>
             {fretboardMode === 'scale' && <>
-              <label className="control-field"><span>ROOT NOTE</span><select value={root} onChange={(event) => setRoot(event.target.value as PitchClass)}>{ROOTS.map((item) => <option key={item}>{item}</option>)}</select></label>
-              <label className="control-field"><span>SCALE / MODE</span><select value={scale} onChange={(event) => setScale(event.target.value as keyof typeof SCALES)}>{Object.keys(SCALES).map((item) => <option key={item}>{item}</option>)}</select></label>
+              <label className="control-field"><span>ROOT NOTE</span><select value={root} onChange={(event) => { stopScalePreview(); setRoot(event.target.value as PitchClass); }}>{ROOTS.map((item) => <option key={item}>{item}</option>)}</select></label>
+              <label className="control-field"><span>SCALE / MODE</span><select value={scale} onChange={(event) => { stopScalePreview(); setScale(event.target.value as keyof typeof SCALES); }}>{Object.keys(SCALES).map((item) => <option key={item}>{item}</option>)}</select></label>
             </>}
             <label className="control-field tuning-field"><span>TUNING</span><select value={tuningName} onChange={(event) => setTuningName(event.target.value)}>{Object.keys(TUNINGS).map((item) => <option key={item}>{item}</option>)}</select><small>{tuning.length} strings · {tuning.map((midi) => noteNameForMidi(midi)).join('  ')}</small></label>
             <div className="custom-tuning-area"><button className="text-action" onClick={() => setShowCustomBuilder((value) => !value)}>＋ {showCustomBuilder ? 'Close custom builder' : 'Build a custom tuning'}</button>
               {showCustomBuilder && <div className="custom-builder"><label className="control-field"><span>NAME</span><input value={customName} onChange={(event) => setCustomName(event.target.value)} /></label><label className="control-field"><span>OPEN STRING MIDI / LOW TO HIGH</span><input value={customPitches} onChange={(event) => setCustomPitches(event.target.value)} /></label><button className="small-button primary" onClick={saveCustomTuning}>SAVE TUNING</button>{customError && <p className="error-text">{customError}</p>}</div>}
             </div>
           </div>
+          {fretboardMode === 'scale' && <section className="scale-study" aria-label={`${root} ${scale} scale information`}>
+            <div className="scale-study-heading"><div><span className="eyebrow">SCALE STUDY</span><h2>{root} {scale}</h2><p>{SCALE_DESCRIPTIONS[scale] ?? 'A distinct pitch collection with its own interval pattern and character.'}</p></div><div className="scale-study-meta"><span>{scaleIntervals.length} NOTES</span><span>{scaleIntervals.at(-1)} SEMITONE SPAN</span></div></div>
+            <div className="scale-note-row" aria-label="Scale notes and degrees">
+              {scaleNotes.map((noteName, index) => <button className={`scale-note-card ${index === 0 ? 'scale-tonic' : ''}`} key={`${noteName}-${index}`} onClick={() => { void playNote(scaleRootMidi + scaleIntervals[index]); }} title={`Play ${noteName}, scale degree ${SCALE_DEGREES[scaleIntervals[index]]}`}>
+                <span className="scale-note-degree">{SCALE_DEGREES[scaleIntervals[index]]}</span><b>{noteName}</b>
+              </button>)}
+            </div>
+            <div className="scale-study-footer"><div className="scale-formula"><span>FORMULA</span><b>{scaleIntervals.map((offset) => SCALE_DEGREES[offset]).join(' · ')}</b></div><button className="scale-preview-button" onClick={scalePreviewPlaying ? stopScalePreview : () => { void playScalePreview(); }} aria-label={scalePreviewPlaying ? 'Stop scale preview' : 'Play scale preview'}><span className={scalePreviewPlaying ? 'preview-stop-icon' : 'preview-play-icon'} />{scalePreviewPlaying ? 'STOP PREVIEW' : 'PLAY SCALE'}<small>↑ OCTAVE</small></button></div>
+          </section>}
           {fretboardMode === 'scale' && <div className="setup-footer"><div className="segmented" aria-label="Note display">
             {(['interval', 'note', 'both'] as DisplayMode[]).map((mode) => <button key={mode} className={displayMode === mode ? 'selected' : ''} onClick={() => setDisplayMode(mode)}>{mode === 'both' ? 'Hybrid' : mode === 'interval' ? 'Intervals' : 'Notes'}</button>)}
           </div><label className="switch-control"><input type="checkbox" checked={hideOutOfScale} onChange={(event) => setHideOutOfScale(event.target.checked)} /><span className="switch-ui" /> DIM OUTSIDE SCALE</label></div>}
