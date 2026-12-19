@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import * as Tone from 'tone';
 import { createAcousticGuitar, type AcousticGuitar } from './acousticGuitar';
-import { getScaleNotes, SCALES, shouldUseFlats, type PitchClass } from './musicTheory';
+import { CHORD_TYPES, getScaleNotes, PITCH_CLASSES, pitchClassToIndex, SCALES, shouldUseFlats, type PitchClass } from './musicTheory';
 
 type Chord = { name: string; root: number; notes: number[] };
 type JamStyle = 'Rock' | 'Metal' | 'Blues' | 'Pop' | 'Ambient' | 'Punk';
@@ -14,12 +14,8 @@ type Instruments = {
 };
 type MixLevels = { drums: number; bass: number; chords: number };
 
-const NOTE_VALUES: Record<string, number> = {
-  C: 0, 'B#': 0, 'C#': 1, Db: 1, D: 2, 'D#': 3, Eb: 3, E: 4, Fb: 4,
-  F: 5, 'E#': 5, 'F#': 6, Gb: 6, G: 7, 'G#': 8, Ab: 8, A: 9, 'A#': 10, Bb: 10, B: 11, Cb: 11,
-};
 const STYLE_OPTIONS: JamStyle[] = ['Rock', 'Metal', 'Blues', 'Pop', 'Ambient', 'Punk'];
-const ROOT_OPTIONS: PitchClass[] = ['C', 'C#', 'D', 'Eb', 'E', 'F', 'F#', 'G', 'Ab', 'A', 'Bb', 'B'];
+const ROOT_OPTIONS = PITCH_CLASSES;
 const CHORD_QUALITIES = [
   { name: 'Major', suffix: '' },
   { name: 'Minor', suffix: 'm' },
@@ -58,31 +54,21 @@ const SCALE_BACKING_PATTERNS: Record<ScaleName, ScaleBackingChord[]> = {
 };
 
 function parseChord(token: string): Chord | null {
-  const match = token.trim().match(/^([A-G](?:#|b)?)(.*)$/i);
+  const match = token.trim().match(/^([A-G](?:#|b)?)([^/]*)(?:\/([A-G](?:#|b)?))?$/i);
   if (!match) return null;
   const rootName = match[1][0].toUpperCase() + match[1].slice(1);
-  const pitch = NOTE_VALUES[rootName];
-  if (pitch === undefined) return null;
+  const pitch = pitchClassToIndex(rootName as PitchClass);
   const suffix = match[2].toLowerCase();
-  const bassRoot = 36 + pitch;
-  if (suffix.includes('alt')) {
-    const alteredDominant = [0, 4, 6, 8, 10, 13, 15];
-    return { name: token.trim(), root: bassRoot, notes: alteredDominant.map((interval) => bassRoot + 12 + interval) };
-  }
-  let intervals = suffix.includes('dim') ? [0, 3, 6] : suffix.includes('sus2') ? [0, 2, 7] : suffix.includes('sus4') ? [0, 5, 7] : suffix.includes('aug') || suffix === '+' ? [0, 4, 8] : suffix.includes('m') && !suffix.includes('maj') ? [0, 3, 7] : [0, 4, 7];
-  if (suffix === '5') intervals = [0, 7];
-  if (suffix === '6' || suffix === 'm6') intervals = [...intervals, 9];
-  const addedNinth = suffix.includes('add9');
-  const extended = !addedNinth && (suffix.includes('9') || suffix.includes('11') || suffix.includes('13'));
-  const hasSeventh = suffix.includes('7') || extended;
-  const majorSeventh = suffix.includes('maj7') || suffix.includes('maj9') || suffix.includes('maj11') || suffix.includes('maj13');
-  const seventh = majorSeventh ? 11 : suffix.includes('dim7') ? 9 : 10;
-  const ninth = suffix.includes('b9') ? 13 : suffix.includes('#9') ? 15 : 14;
-  if (hasSeventh) intervals = [...intervals, seventh];
-  if (addedNinth || extended) intervals = [...intervals, ninth];
-  if (suffix.includes('11')) intervals = [...intervals, 17];
-  if (suffix.includes('13')) intervals = [...intervals, 21];
-  return { name: token.trim(), root: bassRoot, notes: intervals.map((interval) => bassRoot + 12 + interval) };
+  const normalizedSuffix = suffix === '+' ? 'aug' : suffix || 'maj';
+  const chordType = CHORD_TYPES.find((item) => item.suffix.toLowerCase() === normalizedSuffix);
+  if (!chordType) return null;
+  const chordRoot = 36 + pitch;
+  const bassPitch = match[3] ? pitchClassToIndex(`${match[3][0].toUpperCase()}${match[3].slice(1)}` as PitchClass) : pitch;
+  return {
+    name: token.trim(),
+    root: 36 + bassPitch,
+    notes: chordType.intervals.map((interval) => chordRoot + 12 + interval),
+  };
 }
 
 function makeInstruments(): Instruments {
@@ -111,8 +97,8 @@ function pluckChord(guitar: AcousticGuitar, frequencies: number[], time: number)
   });
 }
 
-export default function JamStudio() {
-  const [progression, setProgression] = useState('Am - F - C - G');
+export default function JamStudio({ initialProgression = 'Am - F - C - G' }: { initialProgression?: string }) {
+  const [progression, setProgression] = useState(initialProgression);
   const [chordRoot, setChordRoot] = useState('A');
   const [chordQuality, setChordQuality] = useState('m');
   const [backingRoot, setBackingRoot] = useState<PitchClass>('A');

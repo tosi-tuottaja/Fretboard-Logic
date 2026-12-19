@@ -11,11 +11,12 @@ npm run dev
 
 ## Features
 
-- Home screen with dedicated practice, fretboard, and jam spaces
+- Home screen with dedicated practice, fretboard, chord, and jam spaces
 - Technique library with beginner-to-advanced exercises, including six sweep-picking patterns
 - Interactive six-string tablature with note highlighting during exercise playback
 - Browser-generated acoustic guitar-model tones for fretboard notes, chord playbacks, exercise previews, and Jam Studio
 - Jam Studio with manual and scale-specific backing progressions, tempo, loop length, six backing styles, and quick improvisation guidance
+- Chord Studio with chord formulas, beginner-to-advanced chord types, playable neck voicings, inversions, chord identification, and progression starters for Jam Studio
 - Full-width 24-fret map with scale and chromatic note-name views; practice and chord tools sit below the neck
 - A responsive, graphite rack-inspired interface with tactile controls and backlit practice readouts
 - Standard, alternate, seven-string, and saved custom tunings

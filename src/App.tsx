@@ -3,6 +3,7 @@ import * as Tone from 'tone';
 import {
   TUNINGS,
   SCALES,
+  PITCH_CLASSES,
   identifyChords,
   getScaleNotes,
   mapScaleToFretboard,
@@ -15,11 +16,12 @@ import {
 } from './musicTheory';
 import { createAcousticGuitar, type AcousticGuitar } from './acousticGuitar';
 import JamStudio from './JamStudio';
+import ChordStudio from './ChordStudio';
 import TrainingRoom from './TrainingRoom';
 import './App.css';
 import './theme.css';
 
-type View = 'home' | 'fretboard' | 'practice' | 'jam';
+type View = 'home' | 'fretboard' | 'practice' | 'jam' | 'chords';
 type DisplayMode = 'interval' | 'note' | 'both';
 type FretboardMode = 'scale' | 'chromatic';
 type DrillId = 'octave' | 'chord-tones' | 'single-string' | 'b-string' | 'ear';
@@ -28,7 +30,7 @@ type DrillChallenge = { sourceMidi: number; targetPitch: number; targetOffset: n
 type DrillStats = { attempts: number; correct: number; streak: number; bestStreak: number };
 type SavedTuning = { name: string; pitches: number[] };
 
-const ROOTS: PitchClass[] = ['C', 'C#', 'D', 'Eb', 'E', 'F', 'F#', 'G', 'Ab', 'A', 'Bb', 'B'];
+const ROOTS = PITCH_CLASSES;
 const INTERVALS = ['R', 'b2', '2', 'b3', '3', '4', 'b5', '5', '#5', '6', 'b7', '7'];
 const SCALE_DEGREES = ['1', 'b2', '2', 'b3', '3', '4', 'b5', '5', '#5', '6', 'b7', '7'];
 const SCALE_DESCRIPTIONS: Record<string, string> = {
@@ -92,6 +94,7 @@ function App() {
   const [feedback, setFeedback] = useState('Choose a drill, then start a round.');
   const [stats, setStats] = useState<DrillStats>(() => readStorage('fretboard-drill-stats', { attempts: 0, correct: 0, streak: 0, bestStreak: 0 }));
   const [progression, setProgression] = useState(() => readStorage('fretboard-progression', 'Am - F - C - G'));
+  const [jamProgression, setJamProgression] = useState('Am - F - C - G');
   const [customName, setCustomName] = useState('My tuning');
   const [customPitches, setCustomPitches] = useState('40, 45, 50, 55, 59, 64');
   const [customError, setCustomError] = useState('');
@@ -297,7 +300,7 @@ function App() {
           <span className="brand-symbol" aria-hidden="true">F</span><span>Fretboard Logic</span>
         </button>
         <nav className="main-nav" aria-label="Main navigation">
-          {(['home', 'practice', 'fretboard', 'jam'] as View[]).map((view) => <button key={view} className={activeView === view ? 'active' : ''} onClick={() => { if (view !== activeView) stopScalePreview(); setActiveView(view); }}>{view === 'home' ? 'Home' : view === 'fretboard' ? 'Fretboard' : view === 'practice' ? 'Practice' : 'Jam Studio'}</button>)}
+          {(['home', 'practice', 'fretboard', 'chords', 'jam'] as View[]).map((view) => <button key={view} className={activeView === view ? 'active' : ''} onClick={() => { if (view !== activeView) stopScalePreview(); setActiveView(view); }}>{view === 'home' ? 'Home' : view === 'fretboard' ? 'Fretboard' : view === 'practice' ? 'Practice' : view === 'chords' ? 'Chords' : 'Jam Studio'}</button>)}
         </nav>
         <div className="topbar-actions">
           {activeView === 'fretboard' && <button className="icon-button drawer-toggle" onClick={() => setShowControls((value) => !value)} aria-expanded={showControls}>Setup</button>}
@@ -306,7 +309,8 @@ function App() {
 
       {activeView === 'home' ? <HomePage onNavigate={setActiveView} />
         : activeView === 'practice' ? <TrainingRoom />
-        : activeView === 'jam' ? <JamStudio />
+        : activeView === 'chords' ? <ChordStudio onOpenJam={(value) => { setJamProgression(value); setActiveView('jam'); }} />
+        : activeView === 'jam' ? <JamStudio initialProgression={jamProgression} />
         : <main className={`workspace ${showTools ? '' : 'tools-hidden'}`}>
         <section className={`setup-drawer ${showControls ? '' : 'collapsed'}`} aria-label="Fretboard setup">
           <div className="drawer-heading"><div><span className="eyebrow">FRETBOARD SETUP</span><h1>Fretboard settings</h1></div></div>
@@ -397,7 +401,7 @@ function HomePage({ onNavigate }: { onNavigate: (view: View) => void }) {
         <div className="welcome-copy">
           <div className="hero-kicker"><span className="live-dot" /> A STUDIO FOR YOUR GUITAR PRACTICE</div>
           <h1>A better space<br />to <em>play and grow.</em></h1>
-          <p>Build technique, understand the fretboard, and create backing tracks around the music you want to play.</p>
+          <p>Build technique, understand the fretboard and harmony, and create backing tracks around the music you want to play.</p>
           <div className="welcome-actions"><button className="primary-button" onClick={() => onNavigate('practice')}>Explore practice <span aria-hidden="true">↗</span></button><button className="secondary-button" onClick={() => onNavigate('jam')}>Create a backing track</button></div>
         </div>
         <div className="welcome-art" aria-hidden="true">
@@ -419,7 +423,7 @@ function HomePage({ onNavigate }: { onNavigate: (view: View) => void }) {
         </div>
       </section>
 
-      <div className="home-section-heading"><div><span className="eyebrow">YOUR WORKSPACE</span><h2>Choose what to work on</h2></div><span className="section-aside">Practice · Theory · Play</span></div>
+      <div className="home-section-heading"><div><span className="eyebrow">YOUR WORKSPACE</span><h2>Choose what to work on</h2></div><span className="section-aside">Practice · Fretboard · Chords · Jam</span></div>
       <section className="home-feature-grid" aria-label="Practice areas">
         <button className="home-feature-card practice-feature" onClick={() => onNavigate('practice')}>
           <span className="feature-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="13" r="7.5" /><path d="M12 9v4l2.8 1.8M9 2.5h6M12 2.5v3" /></svg></span>
@@ -432,6 +436,10 @@ function HomePage({ onNavigate }: { onNavigate: (view: View) => void }) {
         <button className="home-feature-card fretboard-feature" onClick={() => onNavigate('fretboard')}>
           <span className="feature-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 4v16M9 4v16M15 4v16M20 4v16M2 8h20M2 13h20M2 18h20" /><circle cx="12" cy="13" r="1.6" /></svg></span>
           <span className="feature-label">03 · FIND YOUR WAY</span><h3>Fretboard</h3><p>Map notes, scales, positions, and chords across the neck.</p><span className="feature-link">Open the fretboard <b aria-hidden="true">↗</b></span>
+        </button>
+        <button className="home-feature-card chord-feature" onClick={() => onNavigate('chords')}>
+          <span className="feature-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 3v18M12 3v18M19 3v18M2 8h20M2 13h20M2 18h20" /><circle cx="5" cy="13" r="1.5" /><circle cx="12" cy="8" r="1.5" /><circle cx="19" cy="18" r="1.5" /></svg></span>
+          <span className="feature-label">04 · STUDY HARMONY</span><h3>Chord Studio</h3><p>Learn chord formulas, find voicings, and build progressions.</p><span className="feature-link">Explore chords <b aria-hidden="true">↗</b></span>
         </button>
       </section>
 

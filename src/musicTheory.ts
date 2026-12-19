@@ -3,7 +3,9 @@
 export type PitchClass =
   | 'C' | 'C#' | 'Db' | 'D' | 'D#' | 'Eb' | 'E'
   | 'F' | 'F#' | 'Gb' | 'G' | 'G#' | 'Ab' | 'A'
-  | 'A#' | 'Bb' | 'B';
+  | 'A#' | 'Bb' | 'B' | 'B#' | 'Cb' | 'E#' | 'Fb';
+
+export const PITCH_CLASSES: PitchClass[] = ['C', 'C#', 'D', 'Eb', 'E', 'F', 'F#', 'G', 'Ab', 'A', 'Bb', 'B'];
 
 export interface FretNote {
   stringIndex: number; // 0 = low E, 5 = high E (in standard tuning)
@@ -23,6 +25,7 @@ export interface MappedFretNote extends FretNote {
 
 const SHARPS = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'] as const;
 const FLATS  = ['C', 'Db', 'D', 'Eb', 'E', 'F', 'Gb', 'G', 'Ab', 'A', 'Bb', 'B'] as const;
+const ENHARMONIC_INDICES: Partial<Record<PitchClass, number>> = { 'B#': 0, Cb: 11, 'E#': 5, Fb: 4 };
 
 // Open-string MIDI pitches, ordered from the lowest string to the highest.
 export const TUNINGS: Record<string, number[]> = {
@@ -89,17 +92,57 @@ export const CHORD_TYPES = [
   { suffix: 'aug', label: 'Augmented', intervals: [0, 4, 8] },
   { suffix: 'sus2', label: 'Suspended 2', intervals: [0, 2, 7] },
   { suffix: 'sus4', label: 'Suspended 4', intervals: [0, 5, 7] },
+  { suffix: '5', label: 'Power chord', intervals: [0, 7] },
+  { suffix: '6', label: 'Major 6', intervals: [0, 4, 7, 9] },
+  { suffix: 'm6', label: 'Minor 6', intervals: [0, 3, 7, 9] },
   { suffix: '7', label: 'Dominant 7', intervals: [0, 4, 7, 10] },
   { suffix: 'maj7', label: 'Major 7', intervals: [0, 4, 7, 11] },
   { suffix: 'm7', label: 'Minor 7', intervals: [0, 3, 7, 10] },
+  { suffix: 'mMaj7', label: 'Minor-major 7', intervals: [0, 3, 7, 11] },
   { suffix: 'm7b5', label: 'Half-diminished', intervals: [0, 3, 6, 10] },
   { suffix: 'dim7', label: 'Diminished 7', intervals: [0, 3, 6, 9] },
-  { suffix: 'add9', label: 'Add 9', intervals: [0, 2, 4, 7] },
-  { suffix: '9', label: 'Dominant 9', intervals: [0, 2, 4, 7, 10] },
-  { suffix: 'm9', label: 'Minor 9', intervals: [0, 2, 3, 7, 10] },
-  { suffix: '11', label: 'Dominant 11', intervals: [0, 2, 4, 5, 7, 10] },
-  { suffix: '13', label: 'Dominant 13', intervals: [0, 2, 4, 7, 9, 10] },
+  { suffix: '7sus4', label: 'Dominant 7 sus4', intervals: [0, 5, 7, 10] },
+  { suffix: '7b5', label: 'Dominant 7 flat 5', intervals: [0, 4, 6, 10] },
+  { suffix: '7#5', label: 'Dominant 7 sharp 5', intervals: [0, 4, 8, 10] },
+  { suffix: 'add9', label: 'Add 9', intervals: [0, 4, 7, 14] },
+  { suffix: '9', label: 'Dominant 9', intervals: [0, 4, 7, 10, 14] },
+  { suffix: 'maj9', label: 'Major 9', intervals: [0, 4, 7, 11, 14] },
+  { suffix: 'm9', label: 'Minor 9', intervals: [0, 3, 7, 10, 14] },
+  { suffix: '11', label: 'Dominant 11', intervals: [0, 4, 7, 10, 14, 17] },
+  { suffix: 'maj11', label: 'Major 11', intervals: [0, 4, 7, 11, 14, 17] },
+  { suffix: 'm11', label: 'Minor 11', intervals: [0, 3, 7, 10, 14, 17] },
+  { suffix: '13', label: 'Dominant 13', intervals: [0, 4, 7, 10, 14, 21] },
+  { suffix: 'maj13', label: 'Major 13', intervals: [0, 4, 7, 11, 14, 21] },
+  { suffix: 'm13', label: 'Minor 13', intervals: [0, 3, 7, 10, 14, 21] },
+  { suffix: '7b9', label: 'Dominant 7 flat 9', intervals: [0, 4, 7, 10, 13] },
+  { suffix: '7#9', label: 'Dominant 7 sharp 9', intervals: [0, 4, 7, 10, 15] },
+  { suffix: '7#11', label: 'Dominant 7 sharp 11', intervals: [0, 4, 7, 10, 14, 18] },
+  { suffix: '7b13', label: 'Dominant 7 flat 13', intervals: [0, 4, 7, 10, 20] },
+  { suffix: '7alt', label: 'Altered dominant 7', intervals: [0, 4, 6, 8, 10, 13, 15] },
 ] as const;
+
+const NATURAL_NOTE_PITCHES: Record<string, number> = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
+const CHORD_INTERVAL_SPELLINGS: Record<number, { degree: number; alteration: number }> = {
+  0: { degree: 1, alteration: 0 },
+  1: { degree: 2, alteration: -1 },
+  2: { degree: 2, alteration: 0 },
+  3: { degree: 3, alteration: -1 },
+  4: { degree: 3, alteration: 0 },
+  5: { degree: 4, alteration: 0 },
+  6: { degree: 5, alteration: -1 },
+  7: { degree: 5, alteration: 0 },
+  8: { degree: 5, alteration: 1 },
+  9: { degree: 6, alteration: 0 },
+  10: { degree: 7, alteration: -1 },
+  11: { degree: 7, alteration: 0 },
+  13: { degree: 2, alteration: -1 },
+  14: { degree: 2, alteration: 0 },
+  15: { degree: 2, alteration: 1 },
+  17: { degree: 4, alteration: 0 },
+  18: { degree: 4, alteration: 1 },
+  20: { degree: 6, alteration: -1 },
+  21: { degree: 6, alteration: 0 },
+};
 
 export interface ChordMatch {
   name: string;
@@ -120,7 +163,26 @@ export function pitchClassToIndex(note: PitchClass): number {
   const sharpIdx = SHARPS.indexOf(note as (typeof SHARPS)[number]);
   if (sharpIdx !== -1) return sharpIdx;
   const flatIdx = FLATS.indexOf(note as (typeof FLATS)[number]);
+  if (flatIdx !== -1) return flatIdx;
+  if (ENHARMONIC_INDICES[note] !== undefined) return ENHARMONIC_INDICES[note];
   return flatIdx;
+}
+
+export function spellChordTone(rootNote: PitchClass, interval: number, chordSuffix = ''): string {
+  const spelling = interval === 9 && chordSuffix.toLowerCase() === 'dim7'
+    ? { degree: 7, alteration: -2 }
+    : CHORD_INTERVAL_SPELLINGS[interval];
+  if (!spelling) return noteNameForMidi(pitchClassToIndex(rootNote) + interval);
+
+  const rootLetter = rootNote[0];
+  const letterIndex = ['C', 'D', 'E', 'F', 'G', 'A', 'B'].indexOf(rootLetter);
+  const targetLetter = ['C', 'D', 'E', 'F', 'G', 'A', 'B'][(letterIndex + spelling.degree - 1) % 7];
+  const targetPitch = (pitchClassToIndex(rootNote) + interval) % 12;
+  const naturalPitch = NATURAL_NOTE_PITCHES[targetLetter];
+  let alteration = (targetPitch - naturalPitch + 12) % 12;
+  if (alteration > 6) alteration -= 12;
+  const accidental = alteration === 0 ? '' : alteration === 1 ? '#' : alteration === -1 ? 'b' : alteration === 2 ? '##' : alteration === -2 ? 'bb' : '';
+  return `${targetLetter}${accidental}`;
 }
 
 export function shouldUseFlats(rootNote: PitchClass, scaleName: string): boolean {
