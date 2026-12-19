@@ -11,10 +11,15 @@ import {
   type MappedFretNote,
   type PitchClass,
 } from './musicTheory';
+import { createAcousticGuitar, type AcousticGuitar } from './acousticGuitar';
+import JamStudio from './JamStudio';
+import TrainingRoom from './TrainingRoom';
 import './App.css';
+import './theme.css';
 
-type Theme = 'clean-dark' | 'y2k-2002' | 'winamp-lime';
+type View = 'home' | 'fretboard' | 'practice' | 'jam';
 type DisplayMode = 'interval' | 'note' | 'both';
+type FretboardMode = 'scale' | 'chromatic';
 type DrillId = 'octave' | 'chord-tones' | 'single-string' | 'b-string' | 'ear';
 type Overlay = 'off' | 'C' | 'A' | 'G' | 'E' | 'D' | '3NPS';
 type DrillChallenge = { sourceMidi: number; targetPitch: number; targetOffset: number; stringIndex: number; sourceStringIndex: number; sourceFret: number };
@@ -46,11 +51,12 @@ function readStorage<T>(key: string, fallback: T): T {
 }
 
 function App() {
-  const [theme, setTheme] = useState<Theme>(() => readStorage('fretboard-theme', 'clean-dark'));
+  const [activeView, setActiveView] = useState<View>('home');
   const [root, setRoot] = useState<PitchClass>('A');
   const [scale, setScale] = useState<keyof typeof SCALES>('Ionian (Major)');
   const [tuningName, setTuningName] = useState('Standard E');
   const [savedTunings, setSavedTunings] = useState<SavedTuning[]>(() => readStorage('fretboard-custom-tunings', []));
+  const [fretboardMode, setFretboardMode] = useState<FretboardMode>('scale');
   const [displayMode, setDisplayMode] = useState<DisplayMode>('interval');
   const [hideOutOfScale, setHideOutOfScale] = useState(false);
   const [overlay, setOverlay] = useState<Overlay>('off');
@@ -67,14 +73,11 @@ function App() {
   const [customPitches, setCustomPitches] = useState('40, 45, 50, 55, 59, 64');
   const [customError, setCustomError] = useState('');
   const [showCustomBuilder, setShowCustomBuilder] = useState(false);
-  const [soundMuted, setSoundMuted] = useState(true);
   const [droneOn, setDroneOn] = useState(false);
   const [metronomeOn, setMetronomeOn] = useState(false);
   const [bpm, setBpm] = useState(90);
-  const [marquee, setMarquee] = useState(false);
-  const synthRef = useRef<Tone.PluckSynth | null>(null);
+  const synthRef = useRef<AcousticGuitar | null>(null);
   const droneRef = useRef<Tone.Synth | null>(null);
-  const uiSynthRef = useRef<Tone.Synth | null>(null);
   const metronomeRef = useRef<Tone.Synth | null>(null);
 
   const tuning = savedTunings.find((item) => item.name === tuningName)?.pitches ?? TUNINGS[tuningName] ?? TUNINGS['Standard E'];
@@ -88,10 +91,6 @@ function App() {
   const targetLabel = challenge ? noteNameForMidi(challenge.targetPitch) : '';
 
   useEffect(() => {
-    localStorage.setItem('fretboard-theme', JSON.stringify(theme));
-  }, [theme]);
-
-  useEffect(() => {
     localStorage.setItem('fretboard-custom-tunings', JSON.stringify(savedTunings));
     for (const saved of savedTunings) TUNINGS[saved.name] = saved.pitches;
   }, [savedTunings]);
@@ -103,6 +102,12 @@ function App() {
   useEffect(() => {
     localStorage.setItem('fretboard-progression', JSON.stringify(progression));
   }, [progression]);
+
+  useEffect(() => () => {
+    synthRef.current?.dispose();
+    droneRef.current?.dispose();
+    metronomeRef.current?.dispose();
+  }, []);
 
   useEffect(() => {
     if (!droneOn) {
@@ -129,17 +134,10 @@ function App() {
     return () => { cancelled = true; if (timer !== undefined) window.clearInterval(timer); };
   }, [metronomeOn, bpm]);
 
-  const playUiFx = async () => {
-    if (soundMuted) return;
-    await Tone.start();
-    if (!uiSynthRef.current) uiSynthRef.current = new Tone.Synth({ oscillator: { type: 'square' }, envelope: { attack: 0.002, decay: 0.04, sustain: 0, release: 0.02 } }).toDestination();
-    uiSynthRef.current.triggerAttackRelease('C7', '64n');
-  };
-
   const playNote = async (midi: number) => {
     await Tone.start();
-    if (!synthRef.current) synthRef.current = new Tone.PluckSynth({ attackNoise: 1.2, dampening: 3200, resonance: 0.96 }).toDestination();
-    synthRef.current.triggerAttackRelease(Tone.Frequency(midi, 'midi').toFrequency(), '2n');
+    if (!synthRef.current) synthRef.current = createAcousticGuitar(10);
+    synthRef.current.pluckFrequency(Tone.Frequency(midi, 'midi').toFrequency());
   };
 
   const auditionSelectedNotes = (arpeggio: boolean) => {
@@ -176,7 +174,6 @@ function App() {
       void playNote(sourceMidi);
       window.setTimeout(() => { void playNote(sourceMidi + targetOffset); }, 420);
     }
-    void playUiFx();
   };
 
   const handleFretClick = (note: MappedFretNote) => {
@@ -196,7 +193,7 @@ function App() {
       const streak = correct ? current.streak + 1 : 0;
       return { attempts: current.attempts + 1, correct: current.correct + Number(correct), streak, bestStreak: Math.max(current.bestStreak, streak) };
     });
-    setFeedback(correct ? drillId === 'ear' ? `Correct. That was ${INTERVALS[challenge.targetOffset]}.` : 'Nailed it. Keep the neck in your peripheral vision.' : 'Not that spot. Listen once more, then try another fret.');
+    setFeedback(correct ? drillId === 'ear' ? `Correct. That was ${INTERVALS[challenge.targetOffset]}.` : 'Correct. Start another challenge when you are ready.' : 'Not quite. Try another fret.');
     if (correct) setChallenge(null);
   };
 
@@ -210,14 +207,13 @@ function App() {
       setSavedTunings((current) => [...current.filter((item) => item.name !== name), { name, pitches }]);
       setTuningName(name);
       setShowCustomBuilder(false);
-      void playUiFx();
     } catch (error) {
       setCustomError(error instanceof Error ? error.message : 'Could not save this tuning.');
     }
   };
 
   const getOverlayState = (note: MappedFretNote) => {
-    if (overlay === 'off') return '';
+    if (fretboardMode === 'chromatic' || overlay === 'off') return '';
     if (overlay === '3NPS') {
       const start = Math.floor(note.fret / 4) * 4;
       const row = fretboard.find((frets) => frets[0].stringIndex === note.stringIndex) ?? [];
@@ -231,59 +227,64 @@ function App() {
   };
 
   return (
-    <div className={`app theme-${theme}`}>
+    <div className="app">
       <header className="topbar">
-        <button className="brand-mark" onClick={() => { setDrillRunning(false); setSelectedNotes([]); }} aria-label="Fretboard Logic home">
-          <span className="brand-symbol">FL</span><span>FRETBOARD<span className="brand-light">LOGIC</span></span>
+        <button className="brand-mark" onClick={() => setActiveView('home')} aria-label="Fretboard Logic home">
+          <span className="brand-symbol" aria-hidden="true">F</span><span>Fretboard Logic</span>
         </button>
-        <div className="topbar-status"><span className="live-dot" /> LOCAL SESSION <span className="status-divider">/</span> 24-FRET MAP</div>
+        <nav className="main-nav" aria-label="Main navigation">
+          {(['home', 'practice', 'fretboard', 'jam'] as View[]).map((view) => <button key={view} className={activeView === view ? 'active' : ''} onClick={() => setActiveView(view)}>{view === 'home' ? 'Home' : view === 'fretboard' ? 'Fretboard' : view === 'practice' ? 'Practice' : 'Jam Studio'}</button>)}
+        </nav>
         <div className="topbar-actions">
-          <label className="theme-picker"><span>SKIN</span><select value={theme} onChange={(event) => { setTheme(event.target.value as Theme); void playUiFx(); }}>
-            <option value="clean-dark">Clean dark</option><option value="y2k-2002">Y2K / 2002</option><option value="winamp-lime">Winamp lime</option>
-          </select></label>
-          <button className={`icon-button sfx-button ${soundMuted ? 'muted' : ''}`} onClick={() => setSoundMuted((value) => !value)} title="Toggle 2000s interface sounds" aria-label="Toggle 2000s interface sounds">{soundMuted ? '2000s SFX MUTED' : 'MUTE 2000s SFX'}</button>
-          <button className="icon-button drawer-toggle" onClick={() => setShowControls((value) => !value)} aria-label="Toggle setup drawer">SETUP</button>
+          {activeView === 'fretboard' && <button className="icon-button drawer-toggle" onClick={() => setShowControls((value) => !value)} aria-expanded={showControls}>Setup</button>}
         </div>
       </header>
 
-      <div className="status-strip">
-        <span className="under-construction">UNDER CONSTRUCTION</span>
-        <span className={marquee ? 'ticker ticker-moving' : 'ticker'}>NOW PLAYING: {root} {scale} <i>///</i> BEST VIEWED AT 1024x768 (OR FULLSCREEN 2026) <i>///</i> TRUST YOUR EARS, THEN CHECK THE MAP</span>
-        <button className="marquee-toggle" onClick={() => setMarquee((value) => !value)}>{marquee ? 'CRT / MARQUEE ON' : 'CRT / MARQUEE OFF'}</button>
-      </div>
-
-      <main className={`workspace ${showTools ? '' : 'tools-hidden'}`}>
+      {activeView === 'home' ? <HomePage onNavigate={setActiveView} />
+        : activeView === 'practice' ? <TrainingRoom />
+        : activeView === 'jam' ? <JamStudio />
+        : <main className={`workspace ${showTools ? '' : 'tools-hidden'}`}>
         <section className={`setup-drawer ${showControls ? '' : 'collapsed'}`} aria-label="Fretboard setup">
-          <div className="drawer-heading"><div><span className="eyebrow">01 / SETUP</span><h1>Map your sound.</h1></div><button className="drawer-close" onClick={() => setShowControls(false)} aria-label="Collapse setup">−</button></div>
-          <div className="setup-grid">
-            <label className="control-field"><span>ROOT NOTE</span><select value={root} onChange={(event) => setRoot(event.target.value as PitchClass)}>{ROOTS.map((item) => <option key={item}>{item}</option>)}</select></label>
-            <label className="control-field"><span>SCALE / MODE</span><select value={scale} onChange={(event) => setScale(event.target.value as keyof typeof SCALES)}>{Object.keys(SCALES).map((item) => <option key={item}>{item}</option>)}</select></label>
+          <div className="drawer-heading"><div><span className="eyebrow">FRETBOARD SETUP</span><h1>Fretboard settings</h1></div><button className="drawer-close" onClick={() => setShowControls(false)} aria-label="Collapse setup">−</button></div>
+          <div className={`setup-grid ${fretboardMode === 'chromatic' ? 'chromatic-mode' : ''}`}>
+            {fretboardMode === 'scale' && <>
+              <label className="control-field"><span>ROOT NOTE</span><select value={root} onChange={(event) => setRoot(event.target.value as PitchClass)}>{ROOTS.map((item) => <option key={item}>{item}</option>)}</select></label>
+              <label className="control-field"><span>SCALE / MODE</span><select value={scale} onChange={(event) => setScale(event.target.value as keyof typeof SCALES)}>{Object.keys(SCALES).map((item) => <option key={item}>{item}</option>)}</select></label>
+            </>}
             <label className="control-field tuning-field"><span>TUNING</span><select value={tuningName} onChange={(event) => setTuningName(event.target.value)}>{Object.keys(TUNINGS).map((item) => <option key={item}>{item}</option>)}</select><small>{tuning.length} strings · {tuning.map((midi) => noteNameForMidi(midi)).join('  ')}</small></label>
             <div className="custom-tuning-area"><button className="text-action" onClick={() => setShowCustomBuilder((value) => !value)}>＋ {showCustomBuilder ? 'Close custom builder' : 'Build a custom tuning'}</button>
               {showCustomBuilder && <div className="custom-builder"><label className="control-field"><span>NAME</span><input value={customName} onChange={(event) => setCustomName(event.target.value)} /></label><label className="control-field"><span>OPEN STRING MIDI / LOW TO HIGH</span><input value={customPitches} onChange={(event) => setCustomPitches(event.target.value)} /></label><button className="small-button primary" onClick={saveCustomTuning}>SAVE TUNING</button>{customError && <p className="error-text">{customError}</p>}</div>}
             </div>
           </div>
-          <div className="setup-footer"><div className="segmented" aria-label="Note display">
+          {fretboardMode === 'scale' && <div className="setup-footer"><div className="segmented" aria-label="Note display">
             {(['interval', 'note', 'both'] as DisplayMode[]).map((mode) => <button key={mode} className={displayMode === mode ? 'selected' : ''} onClick={() => setDisplayMode(mode)}>{mode === 'both' ? 'Hybrid' : mode === 'interval' ? 'Intervals' : 'Notes'}</button>)}
-          </div><label className="switch-control"><input type="checkbox" checked={hideOutOfScale} onChange={(event) => setHideOutOfScale(event.target.checked)} /><span className="switch-ui" /> DIM OUTSIDE SCALE</label></div>
+          </div><label className="switch-control"><input type="checkbox" checked={hideOutOfScale} onChange={(event) => setHideOutOfScale(event.target.checked)} /><span className="switch-ui" /> DIM OUTSIDE SCALE</label></div>}
         </section>
 
         <section className="neck-section">
-          <div className="neck-heading"><div><span className="eyebrow">{root} / {scale.toUpperCase()}</span><h2>Fretboard <span className="heading-muted">map</span></h2></div><div className="neck-actions"><label className="overlay-select"><span>OVERLAY</span><select value={overlay} onChange={(event) => setOverlay(event.target.value as Overlay)}><option value="off">Off</option><optgroup label="CAGED positions"><option value="C">C shape · frets 0–4</option><option value="A">A shape · frets 2–6</option><option value="G">G shape · frets 4–8</option><option value="E">E shape · frets 5–9</option><option value="D">D shape · frets 7–11</option></optgroup><option value="3NPS">3 notes / string</option></select></label><button className="icon-button drawer-toggle" onClick={() => setShowTools((value) => !value)} aria-label="Toggle practice tools">TOOLS</button></div></div>
-          <div className="neck-meta"><span className="tuning-chip">{tuningName}</span><span>{tuning.length} STRINGS</span><span>FRETS 0—24</span><span className="neck-meta-spacer" /><div className="display-toggle"><button className={displayMode === 'interval' ? 'active' : ''} onClick={() => setDisplayMode('interval')}>DEGREE</button><button className={displayMode === 'note' ? 'active' : ''} onClick={() => setDisplayMode('note')}>NOTE</button><button className={displayMode === 'both' ? 'active' : ''} onClick={() => setDisplayMode('both')}>BOTH</button></div></div>
-          <div className="fretboard-scroll"><div className="fretboard" style={{ '--string-count': tuning.length } as React.CSSProperties}>
+          <div className="neck-heading"><div><span className="eyebrow">{fretboardMode === 'scale' ? `${root} · ${scale}` : 'CHROMATIC · ALL NOTES'}</span><h2>Fretboard</h2></div><div className="neck-actions"><div className="fretboard-mode" role="group" aria-label="Fretboard view"><button className={fretboardMode === 'scale' ? 'active' : ''} aria-pressed={fretboardMode === 'scale'} onClick={() => setFretboardMode('scale')}>Scale</button><button className={fretboardMode === 'chromatic' ? 'active' : ''} aria-pressed={fretboardMode === 'chromatic'} onClick={() => setFretboardMode('chromatic')}>Chromatic</button></div>{fretboardMode === 'scale' && <label className="overlay-select"><span>POSITION</span><select value={overlay} onChange={(event) => setOverlay(event.target.value as Overlay)}><option value="off">No overlay</option><optgroup label="CAGED positions"><option value="C">C shape · frets 0–4</option><option value="A">A shape · frets 2–6</option><option value="G">G shape · frets 4–8</option><option value="E">E shape · frets 5–9</option><option value="D">D shape · frets 7–11</option></optgroup><option value="3NPS">3 notes per string</option></select></label>}<button className="icon-button drawer-toggle" onClick={() => setShowTools((value) => !value)} aria-label={showTools ? 'Hide practice tools' : 'Show practice tools'} aria-pressed={showTools}>{showTools ? 'Hide tools' : 'Show tools'}</button></div></div>
+          <div className="neck-meta"><span className="tuning-chip">{tuningName}</span><span>{tuning.length} STRINGS</span><span>FRETS 0—24</span>{fretboardMode === 'chromatic' && <span className="chromatic-caption">NOTE NAMES</span>}</div>
+          <div className="fretboard-scroll"><div className={`fretboard ${fretboardMode === 'chromatic' ? 'chromatic' : ''}`} style={{ '--string-count': tuning.length } as React.CSSProperties}>
             <div className="fret-numbers"><div className="string-label empty-label" />{Array.from({ length: 25 }, (_, fret) => <div key={fret} className={`fret-num ${fret === 0 ? 'nut-col' : ''}`}>{fret}</div>)}</div>
             {fretboard.map((stringFrets, visualIndex) => <div key={stringFrets[0].stringIndex} className="string-row">
               <div className="string-label">{noteNameForMidi(tuning[stringFrets[0].stringIndex])}</div><div className={`string-wire gauge-${visualIndex}`} />
               {stringFrets.map((note) => {
                 const noteKey = `${note.stringIndex}:${note.fret}`;
-                const visible = note.isInScale || !hideOutOfScale;
-                const label = displayMode === 'both' ? `${note.noteName}<small>${note.intervalLabel ?? '·'}</small>` : displayMode === 'note' ? note.noteName : note.intervalLabel;
+                const visible = fretboardMode === 'chromatic' || note.isInScale || !hideOutOfScale;
+                const noteStyle = fretboardMode === 'chromatic'
+                  ? `chromatic-note ${selectedNotes.includes(noteKey) ? 'chosen' : ''}`
+                  : `${note.isInScale ? note.degreeFunction ?? 'tension' : 'muted'} ${selectedNotes.includes(noteKey) ? 'chosen' : ''} ${getOverlayState(note)}`;
                 return <button key={note.fret} className={`fret-cell ${note.fret === 0 ? 'nut-col' : ''} ${FRET_MARKERS.has(note.fret) || DOUBLE_MARKERS.has(note.fret) ? 'has-marker' : ''} ${getOverlayState(note)}`} onClick={() => handleFretClick(note)} title={`${note.noteName}${note.octave} · ${note.intervalLabel ?? 'outside scale'} · fret ${note.fret}`} aria-label={`${note.noteName}${note.octave}, fret ${note.fret}, string ${note.stringIndex + 1}`} aria-pressed={selectedNotes.includes(noteKey)}>
                   {(visualIndex === Math.floor(tuning.length / 2) && FRET_MARKERS.has(note.fret)) && <span className="inlay single" />}
                   {(visualIndex === Math.floor(tuning.length / 2) && DOUBLE_MARKERS.has(note.fret)) && <span className="inlay double" />}
-                  {visible && <span className={`note-dot ${note.isInScale ? note.degreeFunction ?? 'tension' : 'muted'} ${selectedNotes.includes(noteKey) ? 'chosen' : ''} ${getOverlayState(note)}`}>
-                    {note.isInScale ? label : displayMode === 'note' || displayMode === 'both' ? note.noteName : ''}
+                  {visible && <span className={`note-dot ${noteStyle}`}>
+                    {fretboardMode === 'chromatic'
+                      ? note.noteName
+                      : note.isInScale
+                      ? displayMode === 'both'
+                        ? <>{note.noteName}<small>{note.intervalLabel ?? '·'}</small></>
+                        : displayMode === 'note' ? note.noteName : note.intervalLabel
+                      : displayMode === 'note' || displayMode === 'both' ? note.noteName : ''}
                   </span>}
                 </button>;
               })}
@@ -303,11 +304,59 @@ function App() {
 
           <section className="tool-panel progression-panel"><div className="panel-heading"><div><span className="eyebrow">04 / PLAY BY EAR</span><h2>Progression desk</h2></div><span className="mini-display">KEY {root}</span></div><label className="progression-input"><span>CHORDS · SEPARATE WITH DASHES</span><input value={progression} onChange={(event) => setProgression(event.target.value)} /></label><div className="progression-flow">{progressionAnalysis.map((chord, index) => <div className="progression-chord" key={`${chord.name}-${index}`}><b>{chord.name}</b><small>{chord.roman}</small></div>)}</div><div className="audio-controls"><button className={droneOn ? 'control-active' : ''} onClick={() => setDroneOn((value) => !value)}><span className="audio-icon">◉</span> {droneOn ? 'DRONE ON' : 'ROOT DRONE'}</button><button className={metronomeOn ? 'control-active' : ''} onClick={() => setMetronomeOn((value) => !value)}><span className="audio-icon">◷</span> {metronomeOn ? 'CLICK ON' : 'CLICK OFF'}</button></div>{metronomeOn && <label className="tempo-control"><span>TEMPO</span><input type="range" min="50" max="180" value={bpm} onChange={(event) => setBpm(Number(event.target.value))} /><b>{bpm}</b></label>}</section>
 
-          <section className="guestbook-panel"><span className="eyebrow">PATCH NOTES / 2026</span><p>Practice locally. Your tunings and streaks stay in this browser.</p><span className="hit-counter"><b>{String(stats.attempts).padStart(6, '0')}</b> NECK HITS</span><span className="best-viewed">BEST VIEWED WITH SOUND OFF</span></section>
         </aside>}
-      </main>
-      <footer className="bottom-bar"><span>FRETBOARD LOGIC <b>0.9</b></span><span>OFFLINE READY <i>●</i> LOCAL SAVE ENABLED</span><button onClick={() => { setShowTools((value) => !value); window.scrollTo({ top: document.body.scrollHeight, behavior: 'smooth' }); }}>{showTools ? 'HIDE PRACTICE DRAWER' : 'SHOW PRACTICE DRAWER'} <b>↑</b></button></footer>
+      </main>}
+      <footer className="bottom-bar"><span>FRETBOARD LOGIC</span><span>Practice data stays on this device</span></footer>
     </div>
+  );
+}
+
+function HomePage({ onNavigate }: { onNavigate: (view: View) => void }) {
+  return (
+    <main className="home-page">
+      <section className="welcome-panel">
+        <div className="welcome-copy">
+          <div className="hero-kicker"><span className="live-dot" /> A STUDIO FOR YOUR GUITAR PRACTICE</div>
+          <h1>A better space<br />to <em>play and grow.</em></h1>
+          <p>Build technique, understand the fretboard, and create backing tracks around the music you want to play.</p>
+          <div className="welcome-actions"><button className="primary-button" onClick={() => onNavigate('practice')}>Explore practice <span aria-hidden="true">↗</span></button><button className="secondary-button" onClick={() => onNavigate('jam')}>Create a backing track</button></div>
+        </div>
+        <div className="welcome-art" aria-hidden="true">
+          <svg viewBox="0 0 540 380" role="presentation">
+            <defs>
+              <linearGradient id="neck-fill" x1="0" x2="1" y1="0" y2="1"><stop offset="0" stopColor="#285c50" /><stop offset="1" stopColor="#153d38" /></linearGradient>
+              <radialGradient id="neck-glow"><stop offset="0" stopColor="#b8e4c9" stopOpacity=".5" /><stop offset="1" stopColor="#b8e4c9" stopOpacity="0" /></radialGradient>
+            </defs>
+            <circle cx="356" cy="188" r="168" fill="url(#neck-glow)" />
+            <path d="M75 82 L482 132 L482 298 L75 247 Z" fill="url(#neck-fill)" stroke="#a9d8bd" strokeOpacity=".38" />
+            {[0, 1, 2, 3, 4, 5].map((line) => <path key={`string-${line}`} d={`M82 ${96 + line * 27} L478 ${144 + line * 27}`} stroke="#d7eee0" strokeOpacity={line === 0 ? '.72' : '.38'} strokeWidth={line === 5 ? '2.5' : '1'} />)}
+            {[0, 1, 2, 3, 4, 5].map((fret) => <path key={`fret-${fret}`} d={`M${142 + fret * 53} ${90 + fret * 6.5} L${142 + fret * 53} ${255 + fret * 7.2}`} stroke="#d7eee0" strokeOpacity=".24" strokeWidth="1.2" />)}
+            <circle cx="302" cy="191" r="13" fill="#b9e2c7" />
+            <circle cx="302" cy="191" r="5" fill="#17423b" />
+            <circle cx="410" cy="204" r="8" fill="#e9b86a" />
+            <circle cx="195" cy="178" r="7" fill="#b9e2c7" fillOpacity=".75" />
+          </svg>
+          <div className="art-caption"><span>THE NECK, AT A GLANCE</span><strong>Notes · scales · positions</strong></div>
+        </div>
+      </section>
+
+      <div className="home-section-heading"><div><span className="eyebrow">YOUR WORKSPACE</span><h2>Choose what to work on</h2></div><span className="section-aside">Practice · Theory · Play</span></div>
+      <section className="home-feature-grid" aria-label="Practice areas">
+        <button className="home-feature-card practice-feature" onClick={() => onNavigate('practice')}>
+          <span className="feature-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="13" r="7.5" /><path d="M12 9v4l2.8 1.8M9 2.5h6M12 2.5v3" /></svg></span>
+          <span className="feature-label">01 · BUILD SKILL</span><h3>Practice</h3><p>Guided work on picking, sweep technique, legato, rhythm, and more.</p><span className="feature-link">Explore exercises <b aria-hidden="true">↗</b></span>
+        </button>
+        <button className="home-feature-card jam-feature" onClick={() => onNavigate('jam')}>
+          <span className="feature-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M3 13h2l2-6 3.2 12 3.2-15 3.1 12 2-6H21" /></svg></span>
+          <span className="feature-label">02 · MAKE MUSIC</span><h3>Jam Studio</h3><p>Choose a chord progression and shape a track to play along with.</p><span className="feature-link">Create a backing track <b aria-hidden="true">↗</b></span>
+        </button>
+        <button className="home-feature-card fretboard-feature" onClick={() => onNavigate('fretboard')}>
+          <span className="feature-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 4v16M9 4v16M15 4v16M20 4v16M2 8h20M2 13h20M2 18h20" /><circle cx="12" cy="13" r="1.6" /></svg></span>
+          <span className="feature-label">03 · FIND YOUR WAY</span><h3>Fretboard</h3><p>Map notes, scales, positions, and chords across the neck.</p><span className="feature-link">Open the fretboard <b aria-hidden="true">↗</b></span>
+        </button>
+      </section>
+
+    </main>
   );
 }
 

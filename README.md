@@ -1,6 +1,6 @@
 # Fretboard Logic
 
-A local-first guitar fretboard and theory practice studio built with React, TypeScript, Vite, and Tone.js.
+A local-first electric guitar practice app built with React, TypeScript, Vite, and Tone.js.
 
 ## Run locally
 
@@ -11,15 +11,20 @@ npm run dev
 
 ## Features
 
-- 24-fret fretboard with interval, note-name, and hybrid views
-- Clean dark, Y2K 2002, and Winamp lime themes
+- Home screen with dedicated practice, fretboard, and jam spaces
+- Technique library with beginner-to-advanced exercises, including six sweep-picking patterns
+- Interactive six-string tablature with note highlighting during exercise playback
+- Browser-generated acoustic guitar-model tones for fretboard notes, chord playbacks, exercise previews, and Jam Studio
+- Click-to-build Jam Studio progressions with optional manual editing, tempo, loop length, and six backing styles
+- Full-width 24-fret map with scale and chromatic note-name views; practice and chord tools sit below the neck
+- A responsive, graphite rack-inspired interface with tactile controls and backlit practice readouts
 - Standard, alternate, seven-string, and saved custom tunings
 - Scale and mode maps with harmonic-function colors
 - CAGED and 3-notes-per-string position overlays
 - Reverse chord finder and progression Roman-numeral view
 - Root drone, metronome, note playback, chord strumming, and arpeggiation
 - Root/octave, chord-tone, single-string, B-string-shift, and interval-ear drills
-- Local browser persistence for custom tunings, progressions, theme, and drill stats
+- Local browser persistence for custom tunings, progressions, drill stats, and completed exercises
 
 ## Checks
 
@@ -27,3 +32,17 @@ npm run dev
 npm run build
 npm run lint
 ```
+
+## Deploy to Cloudflare Pages
+
+Connect the repository to Cloudflare Pages with these build settings:
+
+- Framework preset: **Vite**
+- Build command: `npm run build`
+- Build output directory: `dist`
+- Root directory: `/`
+- Node.js version: `22` (set the `NODE_VERSION` build environment variable)
+
+No secrets or application environment variables are required. The `public/_headers` file is copied into `dist` and configures security headers for deployed assets. Its CSP permits `blob:` in `script-src` and `connect-src` because Tone.js creates and loads the guitar `AudioWorklet` from a blob URL; this is required for guitar audio. Pages serves the root `index.html` as the SPA fallback because the build has no top-level `404.html`.
+
+To check the production build locally, run `npm run build` followed by `npm run preview`.

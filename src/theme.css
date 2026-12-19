@@ -1,0 +1,625 @@
+:root {
+  color-scheme: dark;
+  color: #f2f4f7;
+  background: #252930;
+  --focus-ring: #4cc9f0;
+}
+
+body {
+  color: #f2f4f7;
+  background: #252930;
+}
+
+.app {
+  color-scheme: dark;
+  --canvas: #252930;
+  --surface: #2a2f37;
+  --surface-soft: #303640;
+  --surface-inset: #1b1e23;
+  --panel-top: #2d323a;
+  --panel-hover: #343a44;
+  --panel-recess: #171a1f;
+  --chassis-edge: #121417;
+  --line: var(--chassis-edge);
+  --control-edge: #8b96a5;
+  --control-edge-soft: #414a55;
+  --control-highlight: #596573;
+  --control-hover: #39414b;
+  --panel-hover-edge: #65717f;
+  --ink: #f2f4f7;
+  --muted: #b8c0cc;
+  --faint: #a8b1be;
+  --forest: #183a42;
+  --forest-deep: #0f171a;
+  --accent: #4cc9f0;
+  --accent-strong: #4cc9f0;
+  --accent-soft: #14313a;
+  --display-cyan: #4cc9f0;
+  --display-amber: #ffb84d;
+  --focus-ring: #4cc9f0;
+  --gold: #ffb84d;
+  --root: #ffb84d;
+  --third: #4cc9f0;
+  --fifth: #2ee56b;
+  --seventh: #d79cff;
+  --tension: #b8c0cc;
+  --shadow: 0 16px 38px rgba(0, 0, 0, .34);
+  --metal-top: #3a404b;
+  --metal-bottom: #2a2f37;
+  --metal-hover-top: #454c58;
+  --metal-hover-bottom: #343a44;
+  --panel-mid: #20242a;
+  --screen-cyan: #0f171a;
+  --screen-amber: #18130c;
+  --screen-edge: #39444d;
+  --active-control-top: #245563;
+  --rosewood-light: #2a211d;
+  --string-metal-high: #d6dbe2;
+  --string-metal-low: #6d7783;
+  --note-ink: #0b1b20;
+  --badge-beginner-bg: #15291c;
+  --badge-intermediate-bg: #32270f;
+  --badge-advanced-bg: #351a19;
+  --led-panel: #10251a;
+  --font-display: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --primary-top: #ffd184;
+  --primary-bottom: #e49a32;
+  --primary-hover-top: #ffe0a8;
+  --primary-hover-bottom: #f0ad48;
+  --primary-ink: #1e1916;
+  --led-green: #2ee56b;
+  --led-amber: #ffb020;
+  --led-red: #ff453a;
+  --danger-text: #ff7168;
+  background:
+    radial-gradient(ellipse at 2% 5%, rgba(76, 201, 240, .045), transparent 28rem),
+    var(--canvas);
+}
+
+.app button:focus-visible,
+.app input:focus-visible,
+.app select:focus-visible,
+.app summary:focus-visible,
+.app .switch-control input:focus-visible + .switch-ui {
+  outline: 3px solid var(--focus-ring);
+  outline-offset: 3px;
+}
+
+.app .topbar {
+  border-bottom: 1px solid var(--chassis-edge);
+  background: rgba(37, 41, 48, .94);
+  box-shadow: inset 0 -1px 0 rgba(255, 255, 255, .06), 0 4px 16px rgba(0, 0, 0, .22);
+}
+
+.app .main-nav {
+  border-color: var(--chassis-edge);
+  background: linear-gradient(180deg, var(--surface-soft), var(--surface-inset));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .08), inset 0 1px 5px rgba(0, 0, 0, .35);
+}
+
+.app .main-nav button.active,
+.app .fretboard-mode button.active,
+.app .segmented button.selected,
+.app .display-toggle button.active {
+  color: var(--ink);
+  background: linear-gradient(180deg, var(--active-control-top), var(--forest));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .18), 0 0 10px rgba(76, 201, 240, .13);
+}
+
+.app .main-nav button:hover,
+.app .fretboard-mode button:hover,
+.app .segmented button:hover,
+.app .display-toggle button:hover {
+  color: var(--ink);
+  background-color: var(--control-hover);
+}
+
+.app .brand-symbol {
+  color: var(--primary-ink);
+  background: linear-gradient(180deg, var(--primary-top), var(--primary-bottom));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .55), 0 2px 5px rgba(0, 0, 0, .32);
+}
+
+.app .icon-button,
+.app .drawer-close,
+.app .reset-stats,
+.app .secondary-button,
+.app .small-button,
+.app .chord-actions button,
+.app .audio-controls button,
+.app .fretboard-mode,
+.app .segmented {
+  border-color: var(--control-edge);
+  background: linear-gradient(180deg, var(--metal-top), var(--metal-bottom));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .14), 0 2px 4px rgba(0, 0, 0, .26);
+}
+
+.app .icon-button,
+.app .drawer-close,
+.app .reset-stats,
+.app .secondary-button,
+.app .chord-actions button,
+.app .audio-controls button {
+  color: var(--ink);
+}
+
+.app .icon-button:hover,
+.app .drawer-close:hover,
+.app .reset-stats:hover,
+.app .secondary-button:hover,
+.app .chord-actions button:hover,
+.app .audio-controls button:hover {
+  border-color: var(--muted);
+  background: linear-gradient(180deg, var(--metal-hover-top), var(--metal-hover-bottom));
+}
+
+.app .primary-button,
+.app .small-button {
+  border: 1px solid var(--primary-top);
+  color: var(--primary-ink) !important;
+  background: linear-gradient(180deg, var(--primary-top), var(--primary-bottom));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .5), 0 2px 6px rgba(0, 0, 0, .32);
+}
+
+.app .primary-button:hover,
+.app .small-button:hover {
+  background: linear-gradient(180deg, var(--primary-hover-top), var(--primary-hover-bottom));
+  transform: translateY(-1px);
+}
+
+.app button:active {
+  transform: translateY(1px);
+  box-shadow: inset 0 2px 5px rgba(0, 0, 0, .48), 0 1px 1px rgba(255, 255, 255, .05);
+}
+
+.app button:disabled {
+  opacity: .62;
+}
+
+.app .welcome-panel {
+  border: 1px solid var(--chassis-edge);
+  color: var(--ink);
+  background:
+    radial-gradient(ellipse at 84% 13%, rgba(76, 201, 240, .12), transparent 28rem),
+    radial-gradient(ellipse at 12% 100%, rgba(255, 184, 77, .08), transparent 35rem),
+    linear-gradient(118deg, var(--surface-inset), var(--canvas) 56%, var(--surface-inset));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .08), 0 24px 60px rgba(0, 0, 0, .32);
+}
+
+.app .welcome-copy h1 em,
+.app .art-caption strong {
+  color: var(--display-amber);
+}
+
+.app .welcome-copy p,
+.app .hero-kicker,
+.app .art-caption span {
+  color: var(--muted);
+}
+
+.app .live-dot {
+  background: var(--display-amber);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .45);
+}
+
+.app .welcome-actions .secondary-button {
+  border-color: var(--control-edge);
+  color: var(--ink);
+  background: linear-gradient(180deg, var(--metal-top), var(--metal-bottom));
+}
+
+.app .welcome-actions .secondary-button:hover {
+  border-color: var(--muted);
+  background: linear-gradient(180deg, var(--metal-hover-top), var(--metal-hover-bottom));
+}
+
+.app .home-feature-card,
+.app .practice-summary,
+.app .exercise-list,
+.app .exercise-detail,
+.app .jam-controls,
+.app .jam-arrangement,
+.app .setup-drawer,
+.app .neck-section,
+.app .tool-panel {
+  border: 1px solid var(--chassis-edge);
+  background: linear-gradient(180deg, var(--panel-top), var(--canvas));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .08), 0 10px 28px rgba(0, 0, 0, .28);
+}
+
+.app .home-feature-card:hover {
+  border-color: var(--panel-hover-edge);
+  background: linear-gradient(180deg, var(--panel-hover), var(--canvas));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .1), 0 0 0 1px rgba(76, 201, 240, .12), 0 12px 30px rgba(0, 0, 0, .3);
+}
+
+.app .home-feature-card,
+.app .drill-item {
+  border-color: var(--control-edge);
+  background: linear-gradient(180deg, var(--surface-soft), var(--surface));
+}
+
+.app .home-feature-card:hover {
+  border-color: var(--muted);
+}
+
+.app .feature-icon,
+.app .mix-icon {
+  color: var(--display-cyan);
+  border: 1px solid var(--control-highlight);
+  background: linear-gradient(180deg, var(--surface-soft), var(--surface-inset));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .08);
+}
+
+.app .practice-summary b,
+.app .stats-row b {
+  color: var(--display-amber);
+  font-family: var(--font-display);
+  font-variant-numeric: tabular-nums;
+  text-shadow: 0 0 8px rgba(255, 184, 77, .22);
+}
+
+.app .practice-summary {
+  border-color: var(--chassis-edge);
+  background: var(--screen-amber);
+  box-shadow: inset 0 2px 6px rgba(0, 0, 0, .75), inset 0 1px 0 rgba(255, 255, 255, .06);
+}
+
+.app .level-select select,
+.app .control-field select,
+.app .control-field input,
+.app .overlay-select select,
+.app .progression-input input {
+  border-color: var(--control-edge);
+  color: var(--ink);
+  background: linear-gradient(180deg, var(--surface-inset), var(--panel-mid));
+  box-shadow: inset 0 2px 5px rgba(0, 0, 0, .44), inset 0 1px 0 rgba(255, 255, 255, .035);
+}
+
+.app input::placeholder {
+  color: var(--faint);
+  opacity: 1;
+}
+
+.app input[type="range"] {
+  accent-color: var(--display-cyan);
+}
+
+.app .exercise-card {
+  border-color: var(--control-edge);
+  color: var(--ink);
+  background: linear-gradient(180deg, var(--surface-soft), var(--surface));
+}
+
+.app .exercise-card:hover,
+.app .drill-item:hover {
+  background: var(--panel-hover);
+}
+
+.app .exercise-card.active,
+.app .drill-item.active {
+  border-color: var(--control-edge);
+  background: linear-gradient(180deg, var(--panel-hover), var(--surface));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .1), 0 0 0 1px rgba(76, 201, 240, .12);
+}
+
+.app .level-badge {
+  border: 1px solid currentColor;
+  color: var(--muted);
+  background: var(--surface-soft);
+}
+
+.app .level-badge.beginner {
+  color: var(--led-green);
+  background: var(--badge-beginner-bg);
+}
+
+.app .level-badge.intermediate {
+  color: var(--led-amber);
+  background: var(--badge-intermediate-bg);
+}
+
+.app .level-badge.advanced {
+  color: var(--danger-text);
+  background: var(--badge-advanced-bg);
+}
+
+.app .tablature-card {
+  border-color: var(--chassis-edge);
+  color: var(--ink);
+  background: var(--screen-cyan);
+  box-shadow: inset 0 2px 6px rgba(0, 0, 0, .75), inset 0 1px 0 rgba(255, 255, 255, .08);
+}
+
+.app .tab-heading {
+  border-bottom-color: var(--screen-edge);
+}
+
+.app .tab-heading span:first-child,
+.app .tab-string-label {
+  color: var(--muted);
+  fill: var(--muted);
+}
+
+.app .tab-heading span:last-child {
+  color: var(--faint);
+}
+
+.app .tab-string-line {
+  stroke: var(--control-edge);
+}
+
+.app .tab-active-step {
+  fill: rgba(76, 201, 240, .15);
+}
+
+.app .tab-note rect {
+  fill: var(--surface);
+  stroke: var(--control-edge);
+}
+
+.app .tab-note text {
+  fill: var(--ink);
+}
+
+.app .tab-note.active rect {
+  fill: var(--display-amber);
+  stroke: var(--display-amber);
+}
+
+.app .tab-note.active text {
+  fill: var(--primary-ink);
+}
+
+.app .detail-tempo,
+.app .mini-display,
+.app .tempo-control b,
+.app .jam-tempo b {
+  border: 1px solid var(--screen-edge);
+  border-radius: 7px;
+  color: var(--display-cyan) !important;
+  background: var(--screen-cyan);
+  box-shadow: inset 0 2px 6px rgba(0, 0, 0, .75);
+  font-family: var(--font-display);
+  font-variant-numeric: tabular-nums;
+  text-shadow: 0 0 7px rgba(76, 201, 240, .28);
+}
+
+.app .detail-tempo,
+.app .tempo-control b,
+.app .jam-tempo b {
+  padding: 7px 9px;
+}
+
+.app .jam-status {
+  border-color: var(--control-highlight);
+  color: var(--muted);
+  background: linear-gradient(180deg, var(--surface-soft), var(--surface-inset));
+}
+
+.app .jam-status::before {
+  background: var(--control-edge);
+}
+
+.app .jam-status.on {
+  border-color: var(--led-green);
+  color: var(--led-green);
+  background: var(--led-panel);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .06), 0 0 10px rgba(46, 229, 107, .14);
+}
+
+.app .jam-status.on::before {
+  background: var(--led-green);
+  box-shadow: 0 0 8px rgba(46, 229, 107, .85);
+}
+
+.app .sequence-chord,
+.app .arrangement-chord,
+.app .chord-results,
+.app .challenge-box,
+.app .chord-builder,
+.app .arrangement-track,
+.app .mix-channel {
+  border-color: var(--control-edge-soft);
+  background: linear-gradient(180deg, var(--surface-inset), var(--panel-recess));
+  box-shadow: inset 0 2px 6px rgba(0, 0, 0, .55), inset 0 1px 0 rgba(255, 255, 255, .04);
+}
+
+.app .sequence-chord > b,
+.app .arrangement-chord b,
+.app .chord-result b,
+.app .progression-chord b {
+  color: var(--display-cyan);
+  font-family: var(--font-display);
+  font-variant-numeric: tabular-nums;
+  text-shadow: 0 0 7px rgba(76, 201, 240, .2);
+}
+
+.app .sequence-chord > button {
+  color: var(--muted);
+}
+
+.app .sequence-chord > button:hover {
+  color: var(--ink);
+  background: var(--control-hover);
+}
+
+.app .sequence-chord.invalid {
+  border-color: var(--led-red);
+}
+
+.app .sequence-chord.invalid > b,
+.app .sequence-chord.invalid > button {
+  color: var(--danger-text);
+}
+
+.app .error-text {
+  color: var(--danger-text);
+}
+
+.app .preset-list button {
+  border-color: var(--control-edge);
+  color: var(--ink);
+  background: linear-gradient(180deg, var(--panel-hover), var(--surface));
+}
+
+.app .preset-list button:hover {
+  border-color: var(--muted);
+  background: linear-gradient(180deg, var(--metal-hover-top), var(--metal-hover-bottom));
+}
+
+.app .measure-bars i {
+  background: var(--control-edge);
+}
+
+.app .audio-controls button.control-active {
+  border-color: var(--led-green);
+  color: var(--led-green);
+  background: var(--led-panel);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .06), 0 0 9px rgba(46, 229, 107, .16);
+}
+
+.app .switch-ui {
+  background: var(--metal-top);
+  box-shadow: inset 0 2px 4px rgba(0, 0, 0, .55);
+}
+
+.app .switch-control input:checked + .switch-ui {
+  background: var(--led-green);
+  box-shadow: 0 0 9px rgba(46, 229, 107, .35);
+}
+
+.app .switch-control input:focus-visible + .switch-ui {
+  outline-color: var(--focus-ring);
+}
+
+.app .text-action,
+.app .feature-link,
+.app .completed-mark,
+.app .drill-rank,
+.app .progression-chord small,
+.app .chromatic-caption {
+  color: var(--display-cyan);
+}
+
+.app .fretboard-mode,
+.app .segmented {
+  border-color: var(--chassis-edge);
+  background: linear-gradient(180deg, var(--surface-soft), var(--surface-inset));
+}
+
+.app .neck-meta {
+  border-color: var(--chassis-edge);
+  color: var(--muted);
+  background: linear-gradient(180deg, var(--surface-soft), var(--canvas));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .08);
+}
+
+.app .tuning-chip {
+  color: var(--display-cyan);
+}
+
+.app .fretboard {
+  border-color: var(--chassis-edge);
+  background:
+    linear-gradient(90deg, rgba(255, 255, 255, .025) 0 1px, transparent 1px 100%),
+    linear-gradient(150deg, var(--rosewood-light), var(--primary-ink));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .08), inset 0 2px 6px rgba(0, 0, 0, .5);
+}
+
+.app .fret-num,
+.app .string-label {
+  color: var(--muted);
+}
+
+.app .string-label {
+  background: rgba(15, 17, 20, .7);
+}
+
+.app .string-wire {
+  background: linear-gradient(180deg, var(--string-metal-high), var(--string-metal-low));
+  box-shadow: 0 1px rgba(0, 0, 0, .8), 0 -1px rgba(255, 255, 255, .12);
+}
+
+.app .fret-cell {
+  border-right-color: rgba(184, 192, 204, .25);
+}
+
+.app .fret-cell.nut-col,
+.app .fret-num.nut-col {
+  border-right-color: var(--string-metal-high);
+}
+
+.app .fret-cell:hover {
+  background: rgba(76, 201, 240, .13);
+}
+
+.app .note-dot {
+  color: var(--primary-ink);
+  border-color: rgba(255, 255, 255, .38);
+}
+
+.app .note-dot.muted {
+  border-color: var(--control-edge);
+  color: var(--muted);
+  background: var(--panel-hover);
+}
+
+.app .chromatic .note-dot.chromatic-note {
+  color: var(--note-ink);
+  border-color: var(--display-cyan);
+  background: var(--display-cyan);
+  box-shadow: 0 0 6px rgba(76, 201, 240, .28);
+}
+
+.app .fret-cell.overlay-dim .note-dot {
+  opacity: 1;
+  filter: saturate(.48);
+}
+
+.app .note-dot.chosen {
+  outline-color: var(--display-amber);
+}
+
+.app .note-dot.overlay-lit {
+  box-shadow: 0 0 0 2px var(--display-cyan), 0 0 8px rgba(76, 201, 240, .38);
+}
+
+.app .inlay {
+  background: rgba(184, 192, 204, .52);
+}
+
+.app .inlay.double {
+  box-shadow: -6px 0 rgba(184, 192, 204, .48), 6px 0 rgba(184, 192, 204, .48);
+}
+
+.app .challenge-box {
+  border-color: var(--control-edge-soft);
+  background: var(--screen-cyan);
+}
+
+.app .challenge-target span {
+  color: var(--display-amber);
+  background: var(--screen-amber);
+}
+
+.app .drill-item.active {
+  color: var(--ink);
+}
+
+.app .chord-actions button {
+  color: var(--display-cyan);
+}
+
+.app .chord-result small,
+.app .selected-count,
+.app .stats-row small {
+  color: var(--muted);
+}
+
+.app .bottom-bar {
+  border-top: 1px solid var(--chassis-edge);
+  color: var(--muted);
+  background: var(--surface-inset);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .06);
+}
