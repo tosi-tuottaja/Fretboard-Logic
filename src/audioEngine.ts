@@ -18,11 +18,20 @@ export type AudioStatus = {
   message: string;
 };
 
+type NetworkConnection = {
+  saveData?: boolean;
+  effectiveType?: string;
+};
+type IdleCallbackWindow = Window & {
+  requestIdleCallback?: (callback: () => void, options?: { timeout: number }) => number;
+};
+
 const IDLE_STATUS: AudioStatus = { state: 'idle', message: '' };
 let audioStatus = IDLE_STATUS;
 let toneModule: ToneModule | null = null;
 let toneModulePromise: Promise<ToneModule> | null = null;
 let retryHintPending = false;
+let idlePreloadScheduled = false;
 const audioStatusListeners = new Set<() => void>();
 
 function updateAudioStatus(status: AudioStatus): void {
@@ -80,6 +89,34 @@ export function preloadToneModule(): Promise<ToneModule> {
 
 export function preloadToneOnIntent(): void {
   void preloadToneModule().catch(() => {});
+}
+
+export function preloadToneWhenIdle(): void {
+  if (idlePreloadScheduled) return;
+  idlePreloadScheduled = true;
+
+  try {
+    const connection = typeof navigator === 'undefined'
+      ? undefined
+      : (navigator as Navigator & { connection?: NetworkConnection }).connection;
+    if (connection?.saveData || connection?.effectiveType === 'slow-2g' || connection?.effectiveType === '2g') return;
+    if (typeof window === 'undefined') return;
+
+    const startPreload = () => preloadToneOnIntent();
+    const idleWindow = window as IdleCallbackWindow;
+    if (typeof idleWindow.requestIdleCallback === 'function') {
+      idleWindow.requestIdleCallback(startPreload, { timeout: 1500 });
+    } else {
+      window.setTimeout(startPreload, 1500);
+    }
+  } catch (error) {
+    console.error('Could not schedule the idle audio preload.', error);
+    try {
+      if (typeof window !== 'undefined') window.setTimeout(preloadToneOnIntent, 1500);
+    } catch (fallbackError) {
+      console.error('Could not schedule the audio preload fallback.', fallbackError);
+    }
+  }
 }
 
 export function startToneFromGesture(): Promise<ToneModule> | null {

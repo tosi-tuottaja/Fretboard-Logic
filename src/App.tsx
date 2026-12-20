@@ -17,6 +17,7 @@ import { createAcousticGuitar, type AcousticGuitar } from './acousticGuitar';
 import {
   getAudioStatus,
   preloadToneOnIntent,
+  preloadToneWhenIdle,
   reportAudioError,
   startToneFromGesture,
   subscribeToAudioStatus,
@@ -136,6 +137,21 @@ function App() {
   const scalePreviewNotes = [...scaleNotes, scaleNotes[0] ?? root];
   const scaleRootMidi = 60 + pitchClassToIndex(root);
   const scalePreviewMidi = scalePreviewStep === null ? null : scaleRootMidi + scalePreviewOffsets[scalePreviewStep];
+
+  useEffect(() => {
+    preloadToneWhenIdle();
+    const preloadOnFirstPointer = () => {
+      window.removeEventListener('touchstart', preloadOnFirstPointer);
+      window.removeEventListener('pointerdown', preloadOnFirstPointer);
+      preloadToneOnIntent();
+    };
+    window.addEventListener('touchstart', preloadOnFirstPointer, { once: true, passive: true });
+    window.addEventListener('pointerdown', preloadOnFirstPointer, { once: true, passive: true });
+    return () => {
+      window.removeEventListener('touchstart', preloadOnFirstPointer);
+      window.removeEventListener('pointerdown', preloadOnFirstPointer);
+    };
+  }, []);
 
   useEffect(() => {
     localStorage.setItem('jammatrix-custom-tunings', JSON.stringify(savedTunings));
