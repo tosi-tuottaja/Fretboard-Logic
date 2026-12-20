@@ -15,7 +15,6 @@ import {
   type PitchClass,
 } from './musicTheory';
 
-type ChordType = typeof CHORD_TYPES[number];
 type ChordVoicing = {
   frets: (number | null)[];
   notes: { stringIndex: number; fret: number; midi: number; interval: number; label: string }[];
@@ -38,8 +37,46 @@ type ProgressionStarter = {
 const CHORD_GROUPS = [
   { label: 'Triads & suspended', suffixes: ['maj', 'm', 'dim', 'aug', 'sus2', 'sus4', '5'] },
   { label: 'Sixths & sevenths', suffixes: ['6', 'm6', '7', 'maj7', 'm7', 'mMaj7', 'm7b5', 'dim7', '7sus4', '7b5', '7#5'] },
-  { label: 'Extensions & altered', suffixes: ['add9', '9', 'maj9', 'm9', '11', 'maj11', 'm11', '13', 'maj13', 'm13', '7b9', '7#9', '7#11', '7b13', '7alt'] },
+  { label: 'Extensions & altered', suffixes: ['add9', '9', 'maj9', 'm9', '11', 'maj11', 'm11', '13', 'maj13', 'm13', '7b9', '7#9', '7#11', '7b13'] },
 ];
+
+const CHORD_STUDIO_TYPES = CHORD_TYPES.filter((chord) => chord.suffix !== '7alt');
+type ChordStudioType = typeof CHORD_STUDIO_TYPES[number];
+
+const REQUIRED_INTERVALS: Record<ChordStudioType['suffix'], number[]> = {
+  maj: [0, 4, 7],
+  m: [0, 3, 7],
+  dim: [0, 3, 6],
+  aug: [0, 4, 8],
+  sus2: [0, 2, 7],
+  sus4: [0, 5, 7],
+  '5': [0, 7],
+  '6': [0, 4, 9],
+  m6: [0, 3, 9],
+  '7': [0, 4, 10],
+  maj7: [0, 4, 11],
+  m7: [0, 3, 10],
+  mMaj7: [0, 3, 11],
+  m7b5: [0, 3, 6, 10],
+  dim7: [0, 3, 6, 9],
+  '7sus4': [0, 5, 10],
+  '7b5': [0, 4, 6, 10],
+  '7#5': [0, 4, 8, 10],
+  add9: [0, 4, 14],
+  '9': [0, 4, 10, 14],
+  maj9: [0, 4, 11, 14],
+  m9: [0, 3, 10, 14],
+  '11': [0, 4, 10, 17],
+  maj11: [0, 4, 11, 17],
+  m11: [0, 3, 10, 17],
+  '13': [0, 4, 10, 21],
+  maj13: [0, 4, 11, 21],
+  m13: [0, 3, 10, 21],
+  '7b9': [0, 4, 10, 13],
+  '7#9': [0, 4, 10, 15],
+  '7#11': [0, 4, 10, 18],
+  '7b13': [0, 4, 10, 20],
+};
 
 const CHORD_GUIDANCE: Record<string, string> = {
   maj: 'A major triad: root, major 3rd, and perfect 5th. A stable starting point for learning harmony.',
@@ -57,7 +94,6 @@ const CHORD_GUIDANCE: Record<string, string> = {
   add9: 'An add 9 keeps the triad and adds the 9th, without adding a 7th.',
   '9': 'A dominant 9th adds the 7th and 9th to a major triad.',
   '13': 'A dominant 13th adds upper extensions to a dominant 7th sound; guitar voicings often omit tones.',
-  '7alt': 'An altered dominant uses changed 5ths and 9ths. Try it over a dominant chord before resolution.',
 };
 
 const INTERVAL_LABELS: Record<number, string> = {
@@ -85,7 +121,7 @@ function intervalLabel(interval: number, qualitySuffix = ''): string {
   return INTERVAL_LABELS[interval] ?? INTERVAL_LABELS[interval % 12] ?? `${interval}`;
 }
 
-function chordName(root: PitchClass, quality: ChordType): string {
+function chordName(root: PitchClass, quality: ChordStudioType): string {
   return `${root}${quality.suffix === 'maj' ? '' : quality.suffix}`;
 }
 
@@ -114,16 +150,35 @@ function findBarre(frets: (number | null)[], stringsHighToLow: number[]): ChordV
   return candidates.sort((a, b) => b.stringIndices.length - a.stringIndices.length || a.fret - b.fret)[0] ?? null;
 }
 
-function buildVoicings(root: PitchClass, quality: ChordType, tuning: number[]): ChordVoicing[] {
+function countRequiredFingers(frets: (number | null)[], stringsHighToLow: number[]): number {
+  const frettedStrings = stringsHighToLow.filter((stringIndex) => (frets[stringIndex] ?? 0) > 0);
+  let fingers = frettedStrings.length;
+  const fretPositions = [...new Set(frettedStrings.map((stringIndex) => frets[stringIndex] as number))];
+
+  for (const fret of fretPositions) {
+    let segment: number[] = [];
+    const countBarreSavings = () => {
+      const notesAtFret = segment.filter((stringIndex) => frets[stringIndex] === fret).length;
+      if (notesAtFret > 1) fingers -= notesAtFret - 1;
+      segment = [];
+    };
+
+    for (const stringIndex of stringsHighToLow) {
+      const selectedFret = frets[stringIndex];
+      if (selectedFret !== null && selectedFret >= fret) segment.push(stringIndex);
+      else countBarreSavings();
+    }
+    countBarreSavings();
+  }
+
+  return fingers;
+}
+
+function buildVoicings(root: PitchClass, quality: ChordStudioType, tuning: number[]): ChordVoicing[] {
   const rootIndex = pitchClassToIndex(root);
   const stringsHighToLow = tuning.map((_, stringIndex) => stringIndex).reverse();
   const chordIntervals = [...new Set(quality.intervals.map((interval) => interval % 12))];
-  const colorInterval = chordIntervals.find((interval) => [3, 4].includes(interval))
-    ?? chordIntervals.find((interval) => [2, 5].includes(interval));
-  const seventhInterval = chordIntervals.includes(10) ? 10
-    : chordIntervals.includes(11) ? 11
-      : quality.suffix === 'dim7' ? 9 : undefined;
-  const requiredIntervals = [0, colorInterval ?? 7, ...(seventhInterval === undefined ? [] : [seventhInterval])];
+  const requiredIntervals = REQUIRED_INTERVALS[quality.suffix].map((interval) => interval % 12);
   const candidates: ChordVoicing[] = [];
   const seen = new Set<string>();
 
@@ -152,7 +207,7 @@ function buildVoicings(root: PitchClass, quality: ChordType, tuning: number[]): 
         midi: tuning[index] + fret,
         interval: ((tuning[index] + fret - rootIndex) % 12 + 12) % 12,
       }]);
-      if (notes.length < (quality.suffix === '5' ? 2 : 3)) return;
+      if (notes.length < requiredIntervals.length) return;
       const presentIntervals = new Set(notes.map((note) => note.interval));
       if (requiredIntervals.some((interval) => !presentIntervals.has(interval))) return;
       if (presentIntervals.size < Math.min(3, chordIntervals.length)) return;
@@ -160,6 +215,7 @@ function buildVoicings(root: PitchClass, quality: ChordType, tuning: number[]): 
       const fretted = notes.filter((note) => note.fret > 0).map((note) => note.fret);
       if (fretted.length && Math.max(...fretted) - Math.min(...fretted) > 4) return;
       if (new Set(fretted).size > 4) return;
+      if (countRequiredFingers(selected, stringsHighToLow) > 4) return;
       const key = selected.join(',');
       if (seen.has(key)) return;
       seen.add(key);
@@ -220,7 +276,7 @@ export default function ChordStudio({ onOpenJam }: { onOpenJam: (progression: st
   const [audioError, setAudioError] = useState('');
   const guitarRef = useRef<AcousticGuitar | null>(null);
 
-  const quality = CHORD_TYPES.find((item) => item.suffix === qualitySuffix) ?? CHORD_TYPES[0];
+  const quality = CHORD_STUDIO_TYPES.find((item) => item.suffix === qualitySuffix) ?? CHORD_STUDIO_TYPES[0];
   const tuning = TUNINGS[tuningName] ?? TUNINGS['Standard E'];
   const chordVoicings = useMemo(() => buildVoicings(root, quality, tuning), [root, quality, tuning]);
   const chordToneNotes = quality.intervals.map((interval) => ({
@@ -232,7 +288,7 @@ export default function ChordStudio({ onOpenJam }: { onOpenJam: (progression: st
     const [stringIndex, fret] = position.split(':').map(Number);
     return { stringIndex, fret, midi: tuning[stringIndex] + fret };
   }).sort((a, b) => a.midi - b.midi);
-  const chordMatches = identifyChords(pickedNotes.map((note) => note.midi));
+  const chordMatches = identifyChords(pickedNotes.map((note) => note.midi), CHORD_STUDIO_TYPES);
 
   useEffect(() => () => guitarRef.current?.dispose(), []);
 
@@ -277,10 +333,10 @@ export default function ChordStudio({ onOpenJam }: { onOpenJam: (progression: st
 
       <div className="chord-studio-grid">
         <section className="chord-studio-panel chord-explorer" aria-labelledby="chord-explorer-title">
-          <div className="section-title"><div><span className="eyebrow">EXPLORE</span><h2 id="chord-explorer-title">Chord library</h2></div><span>{CHORD_TYPES.length} TYPES</span></div>
+          <div className="section-title"><div><span className="eyebrow">EXPLORE</span><h2 id="chord-explorer-title">Chord library</h2></div><span>{CHORD_STUDIO_TYPES.length} TYPES</span></div>
           <div className="chord-controls">
             <label className="control-field"><span>ROOT</span><select value={root} onChange={(event) => setRoot(event.target.value as PitchClass)}>{PITCH_CLASSES.map((note) => <option key={note}>{note}</option>)}</select></label>
-            <label className="control-field"><span>CHORD TYPE</span><select value={qualitySuffix} onChange={(event) => setQualitySuffix(event.target.value)}>{CHORD_GROUPS.map((group) => <optgroup key={group.label} label={group.label}>{group.suffixes.map((suffix) => { const item = CHORD_TYPES.find((chord) => chord.suffix === suffix); return item ? <option key={suffix} value={suffix}>{item.label}</option> : null; })}</optgroup>)}</select></label>
+            <label className="control-field"><span>CHORD TYPE</span><select value={qualitySuffix} onChange={(event) => setQualitySuffix(event.target.value)}>{CHORD_GROUPS.map((group) => <optgroup key={group.label} label={group.label}>{group.suffixes.map((suffix) => { const item = CHORD_STUDIO_TYPES.find((chord) => chord.suffix === suffix); return item ? <option key={suffix} value={suffix}>{item.label}</option> : null; })}</optgroup>)}</select></label>
             <label className="control-field"><span>TUNING</span><select value={tuningName} onChange={(event) => { setTuningName(event.target.value); setSelectedPositions([]); }}>{Object.keys(TUNINGS).map((name) => <option key={name}>{name}</option>)}</select></label>
           </div>
 
@@ -296,7 +352,7 @@ export default function ChordStudio({ onOpenJam }: { onOpenJam: (progression: st
 
         <section className="chord-studio-panel chord-voicings" aria-labelledby="chord-voicings-title">
           <div className="section-title"><div><span className="eyebrow">ON THE NECK</span><h2 id="chord-voicings-title">Playable voicings</h2></div><span>{chordVoicings.length} SHAPES</span></div>
-          <p className="chord-panel-copy">Each row is one string; note names mark the exact frets. O means open and × means muted.</p>
+          <p className="chord-panel-copy">Each row is one string; note names mark the exact frets. Every shape includes the chord-defining tones, and any omitted tones are listed.</p>
           {chordVoicings.length ? <div className="chord-voicing-list">
             {chordVoicings.map((voicing, index) => {
               const stringOrder = tuning.map((_, stringIndex) => stringIndex).reverse();

@@ -17,7 +17,7 @@ npm run dev
 - Interactive six-string tablature with note highlighting during exercise playback
 - Browser-generated acoustic guitar-model tones for fretboard notes, chord playbacks, exercise previews, and Jam Studio
 - Jam Studio with manual and scale-specific backing progressions, tempo, loop length, six backing styles, and quick improvisation guidance
-- Chord Studio with chord formulas, beginner-to-advanced chord types, playable neck voicings, inversions, chord identification, and progression starters for Jam Studio
+- Chord Studio with standard chord qualities, voicings that require their defining tones and fit four-finger playing limits, explicit omitted tones and barre options, chord identification, and progression starters
 - Full-width 24-fret map with scale and chromatic note-name views; practice and chord tools sit below the neck
 - A responsive, graphite rack-inspired interface with tactile controls and backlit practice readouts
 - Standard, alternate, seven-string, and saved custom tunings

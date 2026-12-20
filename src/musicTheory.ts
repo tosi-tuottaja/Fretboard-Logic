@@ -278,7 +278,10 @@ export function mapScaleToFretboard(
   );
 }
 
-export function identifyChords(midiNotes: number[]): ChordMatch[] {
+export function identifyChords(
+  midiNotes: number[],
+  chordTypes: readonly (typeof CHORD_TYPES[number])[] = CHORD_TYPES,
+): ChordMatch[] {
   const pitchClasses = [...new Set(midiNotes.map((midi) => ((midi % 12) + 12) % 12))];
   if (pitchClasses.length < 2) return [];
   const bass = midiNotes.length ? NOTE_NAMES[((Math.min(...midiNotes) % 12) + 12) % 12] : '';
@@ -286,7 +289,7 @@ export function identifyChords(midiNotes: number[]): ChordMatch[] {
 
   for (const rootIndex of pitchClasses) {
     const root = NOTE_NAMES[rootIndex];
-    for (const chord of CHORD_TYPES) {
+    for (const chord of chordTypes) {
       const expected = chord.intervals.map((interval) => (rootIndex + interval) % 12);
       const missing = expected.filter((pitch) => !pitchClasses.includes(pitch));
       const extra = pitchClasses.filter((pitch) => !expected.includes(pitch));
