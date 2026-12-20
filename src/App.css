@@ -1121,8 +1121,25 @@ figure {
 .voicing-string-status.is-muted { color: var(--display-amber); }
 .voicing-string-status.is-open { color: var(--display-cyan); }
 .voicing-fret-label { color: var(--faint); font: 8px/1 var(--font-display); }
-.voicing-cell { height: 100%; display: grid; place-items: center; border-left: 1px solid rgba(139, 150, 165, .16); }
+.voicing-cell { position: relative; height: 100%; display: grid; place-items: center; border-left: 1px solid rgba(139, 150, 165, .16); }
+.voicing-cell.barre-up::before,
+.voicing-cell.barre-down::after {
+  position: absolute;
+  left: 50%;
+  z-index: 0;
+  width: 13px;
+  height: calc(50% + 17px);
+  content: '';
+  transform: translateX(-50%);
+  border-radius: 7px;
+  background: var(--display-amber);
+  box-shadow: 0 0 6px rgba(255, 184, 77, .35);
+}
+.voicing-cell.barre-up::before { bottom: 50%; }
+.voicing-cell.barre-down::after { top: 50%; }
 .voicing-dot {
+  position: relative;
+  z-index: 1;
   width: 23px;
   height: 23px;
   display: grid;

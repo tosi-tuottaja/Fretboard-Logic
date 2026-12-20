@@ -22,6 +22,7 @@ type ChordVoicing = {
   position: string;
   inversion: string;
   name: string;
+  barre: { fret: number; stringIndices: number[] } | null;
   includedTones: string[];
   omittedTones: string[];
   score: number;
@@ -88,8 +89,34 @@ function chordName(root: PitchClass, quality: ChordType): string {
   return `${root}${quality.suffix === 'maj' ? '' : quality.suffix}`;
 }
 
+function findBarre(frets: (number | null)[], stringsHighToLow: number[]): ChordVoicing['barre'] {
+  const candidates: NonNullable<ChordVoicing['barre']>[] = [];
+  const frettedPositions = [...new Set(frets.filter((fret): fret is number => fret !== null && fret > 0))];
+
+  for (const fret of frettedPositions) {
+    let segment: number[] = [];
+    const addSegmentBarre = () => {
+      const matchingRows = segment.flatMap((stringIndex, rowIndex) => frets[stringIndex] === fret ? [rowIndex] : []);
+      if (matchingRows.length >= 2) {
+        candidates.push({ fret, stringIndices: segment.slice(matchingRows[0], matchingRows[matchingRows.length - 1] + 1) });
+      }
+      segment = [];
+    };
+
+    for (const stringIndex of stringsHighToLow) {
+      const selectedFret = frets[stringIndex];
+      if (selectedFret !== null && selectedFret >= fret) segment.push(stringIndex);
+      else addSegmentBarre();
+    }
+    addSegmentBarre();
+  }
+
+  return candidates.sort((a, b) => b.stringIndices.length - a.stringIndices.length || a.fret - b.fret)[0] ?? null;
+}
+
 function buildVoicings(root: PitchClass, quality: ChordType, tuning: number[]): ChordVoicing[] {
   const rootIndex = pitchClassToIndex(root);
+  const stringsHighToLow = tuning.map((_, stringIndex) => stringIndex).reverse();
   const chordIntervals = [...new Set(quality.intervals.map((interval) => interval % 12))];
   const colorInterval = chordIntervals.find((interval) => [3, 4].includes(interval))
     ?? chordIntervals.find((interval) => [2, 5].includes(interval));
@@ -170,6 +197,7 @@ function buildVoicings(root: PitchClass, quality: ChordType, tuning: number[]): 
         position: window.label,
         inversion: `${inversion} · ${bassName} bass`,
         name: `${chordName(root, quality)}${bassInterval === 0 ? '' : `/${bassName}`}`,
+        barre: findBarre(selected, stringsHighToLow),
         includedTones,
         omittedTones,
         score,
@@ -281,12 +309,17 @@ export default function ChordStudio({ onOpenJam }: { onOpenJam: (progression: st
                 return `${tuning.length - stringIndex} ${noteNameForMidi(tuning[stringIndex])} ${fret === null ? 'muted' : fret === 0 ? 'open' : `fret ${fret}`}`;
               });
               const fretPattern = stringOrder.map((stringIndex) => voicing.frets[stringIndex] === null ? '×' : voicing.frets[stringIndex]).join(' · ');
+              const barreDescription = voicing.barre
+                ? `Barre option: fret ${voicing.barre.fret}, strings ${tuning.length - voicing.barre.stringIndices[0]}–${tuning.length - voicing.barre.stringIndices[voicing.barre.stringIndices.length - 1]}`
+                : 'No barre shown';
               return <article className="chord-voicing-card" key={`${voicing.name}-${index}`}>
                 <div className="voicing-card-heading"><div><b>{voicing.name}</b><span>{voicing.position} · {voicing.inversion}</span></div><span>0{index + 1}</span></div>
-                <div className="voicing-diagram" role="img" aria-label={`${voicing.name}, ${voicing.position}; ${stringPositions.join(', ')}`} style={{ '--voicing-frets': fretColumns.length } as CSSProperties}>
+                <div className="voicing-diagram" role="img" aria-label={`${voicing.name}, ${voicing.position}; ${stringPositions.join(', ')}; ${barreDescription}`} style={{ '--voicing-frets': fretColumns.length } as CSSProperties}>
                   <div className="voicing-fret-header"><span className="voicing-string-name">STRING</span><span className="voicing-fret-label">O/×</span>{fretColumns.map((fret) => <span key={fret} className="voicing-fret-label">{fret}</span>)}</div>
                   {stringOrder.map((stringIndex) => {
                     const selectedFret = voicing.frets[stringIndex];
+                    const barreRow = voicing.barre?.stringIndices.indexOf(stringIndex) ?? -1;
+                    const barreLength = voicing.barre?.stringIndices.length ?? 0;
                     return <div className="voicing-string-row" key={stringIndex}>
                       <span className="voicing-string-name">{tuning.length - stringIndex} {noteNameForMidi(tuning[stringIndex])}</span>
                       <span className={`voicing-string-status${selectedFret === null ? ' is-muted' : selectedFret === 0 ? ' is-open' : ''}`}>{selectedFret === null ? '×' : selectedFret === 0 ? 'O' : ''}</span>
@@ -298,13 +331,17 @@ export default function ChordStudio({ onOpenJam }: { onOpenJam: (progression: st
                           ? quality.intervals.find((interval) => interval % 12 === note.interval) ?? note.interval
                           : undefined;
                         const noteName = noteInterval === undefined ? '' : spellChordTone(root, noteInterval, quality.suffix);
-                        return <span key={fret} className="voicing-cell">{note && <span className="voicing-dot" title={`${noteName} · ${note.label}`}>{noteName}</span>}</span>;
+                        const isBarreFret = fret === voicing.barre?.fret && barreRow >= 0;
+                        const barreClass = isBarreFret
+                          ? `${barreRow > 0 ? ' barre-up' : ''}${barreRow < barreLength - 1 ? ' barre-down' : ''}`
+                          : '';
+                        return <span key={fret} className={`voicing-cell${barreClass}`}>{note && <span className="voicing-dot" title={`${noteName} · ${note.label}`}>{noteName}</span>}</span>;
                       })}
                     </div>;
                   })}
                 </div>
                 <p className="voicing-tone-coverage"><span>VOICING TONES</span><b>{voicing.includedTones.join(' · ')}</b><small>{voicing.omittedTones.length ? `Omits ${voicing.omittedTones.join(' · ')}` : 'Includes every chord tone'}</small></p>
-                <p className="voicing-fingering"><span>FRETS · 1ST STRING TO LOWEST</span><b>{fretPattern}</b></p>
+                <p className="voicing-fingering"><span>FRETS · 1ST STRING TO LOWEST</span><b>{fretPattern}</b><small>{barreDescription}</small></p>
                 <div className="voicing-actions"><button type="button" onClick={() => { void playNotes(voicing.notes.map((note) => note.midi)); }}>Strum</button><button type="button" onClick={() => { void playNotes(voicing.notes.map((note) => note.midi), true); }}>Arpeggiate</button></div>
               </article>;
             })}
