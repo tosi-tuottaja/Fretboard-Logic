@@ -1,5 +1,4 @@
-import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
-import * as Tone from 'tone';
+import { lazy, Suspense, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import {
   TUNINGS,
   SCALES,
@@ -15,6 +14,14 @@ import {
   type PitchClass,
 } from './musicTheory';
 import { createAcousticGuitar, type AcousticGuitar } from './acousticGuitar';
+import {
+  getAudioStatus,
+  preloadToneOnIntent,
+  reportAudioError,
+  startToneFromGesture,
+  subscribeToAudioStatus,
+  type ToneModule,
+} from './audioEngine';
 import SupportPanel from './SupportPanel';
 import './App.css';
 import './theme.css';
@@ -106,10 +113,13 @@ function App() {
   const [metronomeOn, setMetronomeOn] = useState(false);
   const [bpm, setBpm] = useState(90);
   const synthRef = useRef<AcousticGuitar | null>(null);
-  const droneRef = useRef<Tone.Synth | null>(null);
-  const metronomeRef = useRef<Tone.Synth | null>(null);
+  const toneModuleRef = useRef<ToneModule | null>(null);
+  const droneRef = useRef<InstanceType<ToneModule['Synth']> | null>(null);
+  const metronomeRef = useRef<InstanceType<ToneModule['Synth']> | null>(null);
   const scalePreviewTimersRef = useRef<number[]>([]);
+  const audioSequenceTimersRef = useRef<number[]>([]);
   const scalePreviewRunRef = useRef(0);
+  const audioStatus = useSyncExternalStore(subscribeToAudioStatus, getAudioStatus, getAudioStatus);
 
   const tuning = savedTunings.find((item) => item.name === tuningName)?.pitches ?? TUNINGS[tuningName] ?? TUNINGS['Standard E'];
   const fretboard = useMemo(() => [...mapScaleToFretboard(tuning, root, scale, 24)].reverse(), [tuning, root, scale]);
@@ -143,40 +153,90 @@ function App() {
   useEffect(() => () => {
     scalePreviewRunRef.current += 1;
     scalePreviewTimersRef.current.forEach(window.clearTimeout);
+    audioSequenceTimersRef.current.forEach(window.clearTimeout);
     synthRef.current?.dispose();
     droneRef.current?.dispose();
     metronomeRef.current?.dispose();
   }, []);
 
   useEffect(() => {
-    if (!droneOn) {
+    if (!droneOn || !droneRef.current || !toneModuleRef.current) {
       droneRef.current?.triggerRelease();
       return;
     }
-    void Tone.start().then(() => {
-      if (!droneRef.current) droneRef.current = new Tone.Synth({ oscillator: { type: 'triangle' }, envelope: { attack: 0.08, release: 0.4 } }).toDestination();
-      droneRef.current.triggerAttack(Tone.Frequency(pitchClassToIndex(root as PitchClass) + 48, 'midi').toFrequency());
-    });
+    const Tone = toneModuleRef.current;
+    droneRef.current.triggerAttack(Tone.Frequency(pitchClassToIndex(root) + 48, 'midi').toFrequency());
     return () => { droneRef.current?.triggerRelease(); };
   }, [droneOn, root]);
 
   useEffect(() => {
-    if (!metronomeOn) return;
-    let timer: number | undefined;
-    let cancelled = false;
-    void Tone.start().then(() => {
-      if (cancelled) return;
-      if (!metronomeRef.current) metronomeRef.current = new Tone.Synth({ oscillator: { type: 'square' }, envelope: { attack: 0.001, decay: 0.04, sustain: 0, release: 0.01 } }).toDestination();
-      timer = window.setInterval(() => metronomeRef.current?.triggerAttackRelease('C6', '32n'), 60000 / bpm);
-      metronomeRef.current.triggerAttackRelease('C6', '32n');
-    });
-    return () => { cancelled = true; if (timer !== undefined) window.clearInterval(timer); };
+    if (!metronomeOn || !metronomeRef.current) return;
+    const timer = window.setInterval(() => metronomeRef.current?.triggerAttackRelease('C6', '32n'), 60000 / bpm);
+    metronomeRef.current.triggerAttackRelease('C6', '32n');
+    return () => window.clearInterval(timer);
   }, [metronomeOn, bpm]);
 
-  const playNote = async (midi: number) => {
-    await Tone.start();
-    if (!synthRef.current) synthRef.current = createAcousticGuitar(10);
-    synthRef.current.pluckFrequency(Tone.Frequency(midi, 'midi').toFrequency());
+  const playNoteWithTone = (Tone: ToneModule, midi: number) => {
+    try {
+      toneModuleRef.current = Tone;
+      if (!synthRef.current) synthRef.current = createAcousticGuitar(Tone, 10);
+      synthRef.current.pluckFrequency(Tone.Frequency(midi, 'midi').toFrequency());
+    } catch (error) {
+      reportAudioError(error, 'Guitar audio could not be played.');
+    }
+  };
+
+  const playNotes = async (notes: number[], spacing = 0) => {
+    const starting = startToneFromGesture();
+    if (!starting) return;
+    try {
+      const Tone = await starting;
+      notes.forEach((midi, index) => {
+        if (spacing === 0) {
+          playNoteWithTone(Tone, midi);
+        } else {
+          const timer = window.setTimeout(() => {
+            playNoteWithTone(Tone, midi);
+            audioSequenceTimersRef.current = audioSequenceTimersRef.current.filter((item) => item !== timer);
+          }, index * spacing);
+          audioSequenceTimersRef.current.push(timer);
+        }
+      });
+    } catch (error) {
+      reportAudioError(error, 'Guitar audio could not be played.');
+    }
+  };
+
+  const playNote = (midi: number) => {
+    void playNotes([midi]);
+  };
+
+  const toggleDrone = () => {
+    if (droneOn) {
+      setDroneOn(false);
+      return;
+    }
+    const starting = startToneFromGesture();
+    if (!starting) return;
+    void starting.then((Tone) => {
+      toneModuleRef.current = Tone;
+      if (!droneRef.current) droneRef.current = new Tone.Synth({ oscillator: { type: 'triangle' }, envelope: { attack: 0.08, release: 0.4 } }).toDestination();
+      setDroneOn(true);
+    }).catch((error: unknown) => reportAudioError(error, 'Root drone audio could not be started.'));
+  };
+
+  const toggleMetronome = () => {
+    if (metronomeOn) {
+      setMetronomeOn(false);
+      return;
+    }
+    const starting = startToneFromGesture();
+    if (!starting) return;
+    void starting.then((Tone) => {
+      toneModuleRef.current = Tone;
+      if (!metronomeRef.current) metronomeRef.current = new Tone.Synth({ oscillator: { type: 'square' }, envelope: { attack: 0.001, decay: 0.04, sustain: 0, release: 0.01 } }).toDestination();
+      setMetronomeOn(true);
+    }).catch((error: unknown) => reportAudioError(error, 'Metronome audio could not be started.'));
   };
 
   const stopScalePreview = () => {
@@ -190,30 +250,38 @@ function App() {
   const playScalePreview = async () => {
     stopScalePreview();
     const run = scalePreviewRunRef.current;
-    setScalePreviewPlaying(true);
-    await Tone.start();
-    if (run !== scalePreviewRunRef.current) return;
-    const sequence = scalePreviewOffsets.map((offset) => scaleRootMidi + offset);
-    const stepDuration = 430;
-    sequence.forEach((midi, index) => {
+    const starting = startToneFromGesture();
+    if (!starting) return;
+    try {
+      const Tone = await starting;
+      if (run !== scalePreviewRunRef.current) return;
+      toneModuleRef.current = Tone;
+      if (!synthRef.current) synthRef.current = createAcousticGuitar(Tone, 10);
+      setScalePreviewPlaying(true);
+      const sequence = scalePreviewOffsets.map((offset) => scaleRootMidi + offset);
+      const stepDuration = 430;
+      sequence.forEach((midi, index) => {
+        scalePreviewTimersRef.current.push(window.setTimeout(() => {
+          if (run !== scalePreviewRunRef.current) return;
+          setScalePreviewStep(index);
+          playNoteWithTone(Tone, midi);
+        }, index * stepDuration));
+      });
       scalePreviewTimersRef.current.push(window.setTimeout(() => {
         if (run !== scalePreviewRunRef.current) return;
-        setScalePreviewStep(index);
-        void playNote(midi);
-      }, index * stepDuration));
-    });
-    scalePreviewTimersRef.current.push(window.setTimeout(() => {
-      if (run !== scalePreviewRunRef.current) return;
-      scalePreviewTimersRef.current = [];
-      setScalePreviewPlaying(false);
-      setScalePreviewStep(null);
-    }, sequence.length * stepDuration));
+        scalePreviewTimersRef.current = [];
+        setScalePreviewPlaying(false);
+        setScalePreviewStep(null);
+      }, sequence.length * stepDuration));
+    } catch (error) {
+      reportAudioError(error, 'Scale preview audio could not be started.');
+    }
   };
 
   const auditionSelectedNotes = (arpeggio: boolean) => {
     const notes = [...selectedMidi].sort((a, b) => a - b);
     if (arpeggio) notes.reverse();
-    notes.forEach((midi, index) => window.setTimeout(() => { void playNote(midi); }, index * (arpeggio ? 150 : 85)));
+    void playNotes(notes, arpeggio ? 150 : 85);
   };
 
   const startDrill = () => {
@@ -239,11 +307,8 @@ function App() {
       ? `Find ${INTERVALS[targetOffset]} on string ${tuning.length - stringIndex}.`
       : `From ${noteNameForMidi(sourceMidi)} on G, find ${INTERVALS[targetOffset]} on the B string.`);
     setDrillRunning(true);
-    if (drillId === 'octave' || drillId === 'b-string') void playNote(sourceMidi);
-    if (drillId === 'ear') {
-      void playNote(sourceMidi);
-      window.setTimeout(() => { void playNote(sourceMidi + targetOffset); }, 420);
-    }
+    if (drillId === 'octave' || drillId === 'b-string') playNote(sourceMidi);
+    if (drillId === 'ear') void playNotes([sourceMidi, sourceMidi + targetOffset], 420);
   };
 
   const handleFretClick = (note: MappedFretNote) => {
@@ -296,8 +361,18 @@ function App() {
     return [0, third, 7].includes(offset) && note.fret >= min && note.fret <= max ? 'overlay-lit' : 'overlay-dim';
   };
 
+  // Pointer hover/down or keyboard focus primes the chunk before the click resumes the audio context.
+  const preloadAudioForIntent = (target: EventTarget | null) => {
+    if (target instanceof Element && target.closest('[data-audio-control]')) preloadToneOnIntent();
+  };
+
   return (
-    <div className="app">
+    <div
+      className="app"
+      onPointerOverCapture={(event) => preloadAudioForIntent(event.target)}
+      onPointerDownCapture={(event) => preloadAudioForIntent(event.target)}
+      onFocusCapture={(event) => preloadAudioForIntent(event.target)}
+    >
       <header className="topbar">
         <button className="brand-mark" onClick={() => { stopScalePreview(); setActiveView('home'); }} aria-label="JamMatrix home">
           <span className="brand-symbol" aria-hidden="true">J</span><span>JamMatrix</span>
@@ -309,6 +384,8 @@ function App() {
           {activeView === 'fretboard' && <button className="icon-button drawer-toggle" onClick={() => setShowControls((value) => !value)} aria-expanded={showControls}>Setup</button>}
         </div>
       </header>
+
+      {audioStatus.message && <div className={`audio-notice ${audioStatus.state}`} role={audioStatus.state === 'error' ? 'alert' : 'status'}>{audioStatus.message}</div>}
 
       <Suspense fallback={<main className="studio-loading" role="status">Loading studio…</main>}>
         {activeView === 'home' ? <HomePage onNavigate={setActiveView} />
@@ -336,12 +413,12 @@ function App() {
                 const isOctave = index === scaleIntervals.length;
                 const degree = isOctave ? '8' : SCALE_DEGREES[scalePreviewOffsets[index]];
                 const isActive = scalePreviewStep === index;
-                return <button className={`scale-note-card ${index === 0 || isOctave ? 'scale-tonic' : ''} ${isActive ? 'scale-preview-active' : ''}`} key={`${noteName}-${index}`} onClick={() => { stopScalePreview(); void playNote(scaleRootMidi + scalePreviewOffsets[index]); }} title={`Play ${noteName}, scale degree ${degree}`} aria-current={isActive ? 'step' : undefined}>
+                return <button className={`scale-note-card ${index === 0 || isOctave ? 'scale-tonic' : ''} ${isActive ? 'scale-preview-active' : ''}`} key={`${noteName}-${index}`} data-audio-control onClick={() => { stopScalePreview(); playNote(scaleRootMidi + scalePreviewOffsets[index]); }} title={`Play ${noteName}, scale degree ${degree}`} aria-current={isActive ? 'step' : undefined}>
                   <span className="scale-note-degree">{degree}</span><b>{noteName}</b>
                 </button>;
               })}
             </div>
-            <div className="scale-study-footer"><div className="scale-formula"><span>FORMULA</span><b>{scaleIntervals.map((offset) => SCALE_DEGREES[offset]).join(' · ')}</b></div><button className="scale-preview-button" onClick={scalePreviewPlaying ? stopScalePreview : () => { void playScalePreview(); }} aria-label={scalePreviewPlaying ? 'Stop scale preview' : 'Play scale preview'}><span className={scalePreviewPlaying ? 'preview-stop-icon' : 'preview-play-icon'} />{scalePreviewPlaying ? 'STOP PREVIEW' : 'PLAY SCALE'}<small>↑ OCTAVE</small></button></div>
+            <div className="scale-study-footer"><div className="scale-formula"><span>FORMULA</span><b>{scaleIntervals.map((offset) => SCALE_DEGREES[offset]).join(' · ')}</b></div><button className="scale-preview-button" data-audio-control onClick={scalePreviewPlaying ? stopScalePreview : () => { void playScalePreview(); }} aria-label={scalePreviewPlaying ? 'Stop scale preview' : 'Play scale preview'}><span className={scalePreviewPlaying ? 'preview-stop-icon' : 'preview-play-icon'} />{scalePreviewPlaying ? 'STOP PREVIEW' : 'PLAY SCALE'}<small>↑ OCTAVE</small></button></div>
           </section>}
           {fretboardMode === 'scale' && <div className="setup-footer"><div className="segmented" aria-label="Note display">
             {(['interval', 'note', 'both'] as DisplayMode[]).map((mode) => <button key={mode} className={displayMode === mode ? 'selected' : ''} onClick={() => setDisplayMode(mode)}>{mode === 'both' ? 'Hybrid' : mode === 'interval' ? 'Intervals' : 'Notes'}</button>)}
@@ -362,7 +439,7 @@ function App() {
                 const noteStyle = fretboardMode === 'chromatic'
                   ? `chromatic-note ${selectedNotes.includes(noteKey) ? 'chosen' : ''}`
                   : `${note.isInScale ? note.degreeFunction ?? 'tension' : 'muted'} ${selectedNotes.includes(noteKey) ? 'chosen' : ''} ${getOverlayState(note)}`;
-                return <button key={note.fret} className={`fret-cell ${note.fret === 0 ? 'nut-col' : ''} ${FRET_MARKERS.has(note.fret) || DOUBLE_MARKERS.has(note.fret) ? 'has-marker' : ''} ${getOverlayState(note)} ${isScalePreviewNote ? 'scale-preview-active' : ''}`} onClick={() => handleFretClick(note)} title={`${note.noteName}${note.octave} · ${note.intervalLabel ?? 'outside scale'} · fret ${note.fret}`} aria-label={`${note.noteName}${note.octave}, fret ${note.fret}, string ${note.stringIndex + 1}`} aria-pressed={selectedNotes.includes(noteKey)} aria-current={isScalePreviewNote ? 'step' : undefined}>
+                return <button key={note.fret} className={`fret-cell ${note.fret === 0 ? 'nut-col' : ''} ${FRET_MARKERS.has(note.fret) || DOUBLE_MARKERS.has(note.fret) ? 'has-marker' : ''} ${getOverlayState(note)} ${isScalePreviewNote ? 'scale-preview-active' : ''}`} data-audio-control onClick={() => handleFretClick(note)} title={`${note.noteName}${note.octave} · ${note.intervalLabel ?? 'outside scale'} · fret ${note.fret}`} aria-label={`${note.noteName}${note.octave}, fret ${note.fret}, string ${note.stringIndex + 1}`} aria-pressed={selectedNotes.includes(noteKey)} aria-current={isScalePreviewNote ? 'step' : undefined}>
                   {(visualIndex === Math.floor(tuning.length / 2) && FRET_MARKERS.has(note.fret)) && <span className="inlay single" />}
                   {(visualIndex === Math.floor(tuning.length / 2) && DOUBLE_MARKERS.has(note.fret)) && <span className="inlay double" />}
                   {visible && <span className={`note-dot ${noteStyle}`}>
@@ -384,13 +461,13 @@ function App() {
         {showTools && <aside className="tool-drawer">
           <section className="tool-panel drill-panel"><div className="panel-heading"><div><span className="eyebrow">02 / PRACTICE</span><h2>Snap drills</h2></div><span className="panel-index">01—05</span></div>
             <div className="drill-list">{DRILLS.map((drill) => <button key={drill.id} className={`drill-item ${drillId === drill.id ? 'active' : ''}`} onClick={() => { setDrillId(drill.id); setDrillRunning(false); setChallenge(null); setFeedback('Ready when you are.'); }}><span className="drill-rank">{drill.rank}</span><span className="drill-copy"><b>{drill.title}</b><small>{drill.detail}</small></span><span className="drill-arrow">↗</span></button>)}</div>
-            <div className="challenge-box"><span className="eyebrow">CURRENT CHALLENGE</span><p>{feedback}</p>{challenge && <div className="challenge-target"><span>{drillId === 'octave' || drillId === 'b-string' ? `${noteNameForMidi(challenge.sourceMidi)} · S${tuning.length - challenge.sourceStringIndex} F${challenge.sourceFret}` : drillId === 'chord-tones' ? '3RD / 5TH' : drillId === 'ear' ? 'LISTEN' : INTERVALS[challenge.targetOffset]}</span><b>{drillId === 'octave' ? '→ OCTAVE' : drillId === 'chord-tones' ? '→ IN KEY' : drillId === 'ear' ? '→ FIND LANDING NOTE' : `→ ${targetLabel}`}</b></div>}<button className="primary-button" onClick={startDrill}>{drillRunning ? 'NEW CHALLENGE' : 'START DRILL'} <span>↗</span></button></div>
+            <div className="challenge-box"><span className="eyebrow">CURRENT CHALLENGE</span><p>{feedback}</p>{challenge && <div className="challenge-target"><span>{drillId === 'octave' || drillId === 'b-string' ? `${noteNameForMidi(challenge.sourceMidi)} · S${tuning.length - challenge.sourceStringIndex} F${challenge.sourceFret}` : drillId === 'chord-tones' ? '3RD / 5TH' : drillId === 'ear' ? 'LISTEN' : INTERVALS[challenge.targetOffset]}</span><b>{drillId === 'octave' ? '→ OCTAVE' : drillId === 'chord-tones' ? '→ IN KEY' : drillId === 'ear' ? '→ FIND LANDING NOTE' : `→ ${targetLabel}`}</b></div>}<button className="primary-button" data-audio-control={drillId === 'octave' || drillId === 'b-string' || drillId === 'ear' ? '' : undefined} onClick={startDrill}>{drillRunning ? 'NEW CHALLENGE' : 'START DRILL'} <span>↗</span></button></div>
             <div className="stats-row"><div><b>{stats.correct}/{stats.attempts}</b><small>HITS</small></div><div><b>{stats.streak}</b><small>STREAK</small></div><div><b>{stats.bestStreak}</b><small>BEST</small></div><button className="reset-stats" title="Reset drill stats" onClick={() => { setStats({ attempts: 0, correct: 0, streak: 0, bestStreak: 0 }); setFeedback('Stats cleared.'); }}>↻</button></div>
           </section>
 
-          <section className="tool-panel chord-panel"><div className="panel-heading"><div><span className="eyebrow">03 / HARMONY</span><h2>Chord finder</h2></div><button className="reset-stats" title="Clear selected notes" onClick={() => setSelectedNotes([])}>×</button></div><p className="tool-caption">Tap notes on the neck to name the shape.</p><div className="chord-results">{selectedNotes.length < 2 ? <span className="empty-result">{selectedNotes.length ? 'Add one more note' : 'No notes selected'}</span> : chordMatches.length ? chordMatches.slice(0, 3).map((match) => <div className="chord-result" key={match.name}><b>{match.name}</b><small>{match.exact ? 'EXACT MATCH' : `${match.quality.toUpperCase()} · CHECK OMITTED TONES`}</small></div>) : <span className="empty-result">No close chord match</span>}</div><div className="selected-count">{selectedNotes.length} NOTE{selectedNotes.length === 1 ? '' : 'S'} SELECTED</div>{selectedNotes.length > 1 && <div className="chord-actions"><button onClick={() => auditionSelectedNotes(false)}>STRUM</button><button onClick={() => auditionSelectedNotes(true)}>ARPEGGIATE</button></div>}</section>
+          <section className="tool-panel chord-panel"><div className="panel-heading"><div><span className="eyebrow">03 / HARMONY</span><h2>Chord finder</h2></div><button className="reset-stats" title="Clear selected notes" onClick={() => setSelectedNotes([])}>×</button></div><p className="tool-caption">Tap notes on the neck to name the shape.</p><div className="chord-results">{selectedNotes.length < 2 ? <span className="empty-result">{selectedNotes.length ? 'Add one more note' : 'No notes selected'}</span> : chordMatches.length ? chordMatches.slice(0, 3).map((match) => <div className="chord-result" key={match.name}><b>{match.name}</b><small>{match.exact ? 'EXACT MATCH' : `${match.quality.toUpperCase()} · CHECK OMITTED TONES`}</small></div>) : <span className="empty-result">No close chord match</span>}</div><div className="selected-count">{selectedNotes.length} NOTE{selectedNotes.length === 1 ? '' : 'S'} SELECTED</div>{selectedNotes.length > 1 && <div className="chord-actions"><button data-audio-control onClick={() => auditionSelectedNotes(false)}>STRUM</button><button data-audio-control onClick={() => auditionSelectedNotes(true)}>ARPEGGIATE</button></div>}</section>
 
-          <section className="tool-panel progression-panel"><div className="panel-heading"><div><span className="eyebrow">04 / PLAY BY EAR</span><h2>Progression desk</h2></div><span className="mini-display">KEY {root}</span></div><label className="progression-input"><span>CHORDS · SEPARATE WITH DASHES</span><input value={progression} onChange={(event) => setProgression(event.target.value)} /></label><div className="progression-flow">{progressionAnalysis.map((chord, index) => <div className="progression-chord" key={`${chord.name}-${index}`}><b>{chord.name}</b><small>{chord.roman}</small></div>)}</div><div className="audio-controls"><button className={droneOn ? 'control-active' : ''} onClick={() => setDroneOn((value) => !value)}><span className="audio-icon">◉</span> {droneOn ? 'DRONE ON' : 'ROOT DRONE'}</button><button className={metronomeOn ? 'control-active' : ''} onClick={() => setMetronomeOn((value) => !value)}><span className="audio-icon">◷</span> {metronomeOn ? 'CLICK ON' : 'CLICK OFF'}</button></div>{metronomeOn && <label className="tempo-control"><span>TEMPO</span><input type="range" min="50" max="180" value={bpm} onChange={(event) => setBpm(Number(event.target.value))} /><b>{bpm}</b></label>}</section>
+          <section className="tool-panel progression-panel"><div className="panel-heading"><div><span className="eyebrow">04 / PLAY BY EAR</span><h2>Progression desk</h2></div><span className="mini-display">KEY {root}</span></div><label className="progression-input"><span>CHORDS · SEPARATE WITH DASHES</span><input value={progression} onChange={(event) => setProgression(event.target.value)} /></label><div className="progression-flow">{progressionAnalysis.map((chord, index) => <div className="progression-chord" key={`${chord.name}-${index}`}><b>{chord.name}</b><small>{chord.roman}</small></div>)}</div><div className="audio-controls"><button data-audio-control className={droneOn ? 'control-active' : ''} onClick={toggleDrone}><span className="audio-icon">◉</span> {droneOn ? 'DRONE ON' : 'ROOT DRONE'}</button><button data-audio-control className={metronomeOn ? 'control-active' : ''} onClick={toggleMetronome}><span className="audio-icon">◷</span> {metronomeOn ? 'CLICK ON' : 'CLICK OFF'}</button></div>{metronomeOn && <label className="tempo-control"><span>TEMPO</span><input type="range" min="50" max="180" value={bpm} onChange={(event) => setBpm(Number(event.target.value))} /><b>{bpm}</b></label>}</section>
 
         </aside>}
         </main>}

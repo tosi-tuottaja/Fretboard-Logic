@@ -1696,6 +1696,14 @@ figure {
   font-size: 12px;
 }
 
+.audio-notice {
+  margin: 12px clamp(16px, 5vw, 72px) 0;
+  padding: 10px 14px;
+  border: 1px solid var(--control-edge);
+  border-radius: 9px;
+  font-size: 11px;
+}
+
 .support-trigger {
   min-height: 36px;
   padding: 4px 0;

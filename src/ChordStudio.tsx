@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
-import * as Tone from 'tone';
 import { createAcousticGuitar, type AcousticGuitar } from './acousticGuitar';
+import { reportAudioError, startToneFromGesture, type ToneModule } from './audioEngine';
 import {
   CHORD_TYPES,
   getScaleNotes,
@@ -298,9 +298,14 @@ export default function ChordStudio({ onOpenJam }: { onOpenJam: (progression: st
       setAudioError('Choose a chord voicing first.');
       return;
     }
+    const starting = startToneFromGesture();
+    if (!starting) {
+      setAudioError('Audio is loading. Try again when it finishes.');
+      return;
+    }
     try {
-      await Tone.start();
-      if (!guitarRef.current) guitarRef.current = createAcousticGuitar(12);
+      const Tone: ToneModule = await starting;
+      if (!guitarRef.current) guitarRef.current = createAcousticGuitar(Tone, 12);
       const ordered = [...notes].sort((a, b) => a - b);
       const startTime = Tone.now();
       ordered.forEach((midi, index) => {
@@ -309,6 +314,7 @@ export default function ChordStudio({ onOpenJam }: { onOpenJam: (progression: st
       });
     } catch (error) {
       setAudioError(error instanceof Error ? error.message : 'Chord audio could not be started.');
+      reportAudioError(error, 'Chord audio could not be started.');
     }
   };
 
@@ -341,7 +347,7 @@ export default function ChordStudio({ onOpenJam }: { onOpenJam: (progression: st
           </div>
 
           <div className="chord-summary">
-            <div className="chord-summary-heading"><div><span className="eyebrow">{quality.label.toUpperCase()}</span><h3>{chordName(root, quality)}</h3></div><button className="primary-button" onClick={() => { void playNotes(chordVoicings[0]?.notes.map((note) => note.midi) ?? []); }}>Hear chord <span aria-hidden="true">▶</span></button></div>
+            <div className="chord-summary-heading"><div><span className="eyebrow">{quality.label.toUpperCase()}</span><h3>{chordName(root, quality)}</h3></div><button className="primary-button" data-audio-control onClick={() => { void playNotes(chordVoicings[0]?.notes.map((note) => note.midi) ?? []); }}>Hear chord <span aria-hidden="true">▶</span></button></div>
             <p>{CHORD_GUIDANCE[quality.suffix] ?? `${quality.label}: built from the root and the intervals shown below.`}</p>
             <div className="chord-fact-row"><span>FORMULA</span><div className="chord-tone-chips">{chordToneNotes.map((note, index) => <span key={`${note.interval}-${index}`}><b>{note.label}</b>{index < chordToneNotes.length - 1 ? ' · ' : ''}</span>)}</div></div>
             <p className="chord-formula-help">R = root · numbers describe intervals above the root.</p>
@@ -398,7 +404,7 @@ export default function ChordStudio({ onOpenJam }: { onOpenJam: (progression: st
                 </div>
                 <p className="voicing-tone-coverage"><span>VOICING TONES</span><b>{voicing.includedTones.join(' · ')}</b><small>{voicing.omittedTones.length ? `Omits ${voicing.omittedTones.join(' · ')}` : 'Includes every chord tone'}</small></p>
                 <p className="voicing-fingering"><span>FRETS · 1ST STRING TO LOWEST</span><b>{fretPattern}</b><small>{barreDescription}</small></p>
-                <div className="voicing-actions"><button type="button" onClick={() => { void playNotes(voicing.notes.map((note) => note.midi)); }}>Strum</button><button type="button" onClick={() => { void playNotes(voicing.notes.map((note) => note.midi), true); }}>Arpeggiate</button></div>
+                <div className="voicing-actions"><button type="button" data-audio-control onClick={() => { void playNotes(voicing.notes.map((note) => note.midi)); }}>Strum</button><button type="button" data-audio-control onClick={() => { void playNotes(voicing.notes.map((note) => note.midi), true); }}>Arpeggiate</button></div>
               </article>;
             })}
           </div> : <p className="empty-result">No compact voicing found in this tuning. Try another tuning or use the note picker below.</p>}
@@ -422,7 +428,7 @@ export default function ChordStudio({ onOpenJam }: { onOpenJam: (progression: st
               </div>)}
             </div>
           </div>
-          <div className="identify-controls"><span>{pickedNotes.length} NOTES SELECTED</span><div><button className="secondary-button" disabled={!pickedNotes.length} onClick={() => { void playNotes(pickedNotes.map((note) => note.midi)); }}>Hear selected</button><button className="secondary-button" disabled={!pickedNotes.length} onClick={() => { void playNotes(pickedNotes.map((note) => note.midi), true); }}>Arpeggiate</button></div></div>
+          <div className="identify-controls"><span>{pickedNotes.length} NOTES SELECTED</span><div><button className="secondary-button" data-audio-control disabled={!pickedNotes.length} onClick={() => { void playNotes(pickedNotes.map((note) => note.midi)); }}>Hear selected</button><button className="secondary-button" data-audio-control disabled={!pickedNotes.length} onClick={() => { void playNotes(pickedNotes.map((note) => note.midi), true); }}>Arpeggiate</button></div></div>
           <div className="identified-chords" aria-live="polite">
             {pickedNotes.length < 2 ? <span className="empty-result">Choose at least two notes on the neck.</span> : chordMatches.length ? chordMatches.map((match) => <div className="identified-chord" key={match.name}><b>{match.name}</b><small>{match.exact ? 'Exact pitch set' : `Possible match${match.missing.length ? ` · missing ${match.missing.join(', ')}` : ''}${match.extra.length ? ` · extra ${match.extra.join(', ')}` : ''}`}</small></div>) : <span className="empty-result">No close chord match. Try changing one note.</span>}
           </div>

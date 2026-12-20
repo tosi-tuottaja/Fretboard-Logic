@@ -1,14 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
-import * as Tone from 'tone';
 import { createAcousticGuitar, type AcousticGuitar } from './acousticGuitar';
+import { reportAudioError, startToneFromGesture, type ToneModule } from './audioEngine';
 import { CHORD_TYPES, getScaleNotes, PITCH_CLASSES, pitchClassToIndex, SCALES, shouldUseFlats, type PitchClass } from './musicTheory';
 
 type Chord = { name: string; root: number; notes: number[] };
 type JamStyle = 'Rock' | 'Metal' | 'Blues' | 'Pop' | 'Ambient' | 'Punk';
 type Instruments = {
-  kick: Tone.MembraneSynth;
-  snare: Tone.NoiseSynth;
-  hat: Tone.MetalSynth;
+  kick: InstanceType<ToneModule['MembraneSynth']>;
+  snare: InstanceType<ToneModule['NoiseSynth']>;
+  hat: InstanceType<ToneModule['MetalSynth']>;
   bass: AcousticGuitar;
   chords: AcousticGuitar;
 };
@@ -71,9 +71,9 @@ function parseChord(token: string): Chord | null {
   };
 }
 
-function makeInstruments(): Instruments {
-  const bass = createAcousticGuitar(3);
-  const chords = createAcousticGuitar(8);
+function makeInstruments(Tone: ToneModule): Instruments {
+  const bass = createAcousticGuitar(Tone, 3);
+  const chords = createAcousticGuitar(Tone, 8);
   return {
     kick: new Tone.MembraneSynth({ pitchDecay: 0.04, octaves: 5, oscillator: { type: 'sine' }, envelope: { attack: 0.001, decay: 0.32, sustain: 0, release: 0.12 } }).toDestination(),
     snare: new Tone.NoiseSynth({ noise: { type: 'white' }, envelope: { attack: 0.001, decay: 0.13, sustain: 0, release: 0.02 } }).toDestination(),
@@ -110,7 +110,8 @@ export default function JamStudio({ initialProgression = 'Am - F - C - G' }: { i
   const [error, setError] = useState('');
   const [mixLevels, setMixLevels] = useState<MixLevels>({ drums: -8, bass: -8, chords: -8 });
   const instrumentsRef = useRef<Instruments | null>(null);
-  const loopRef = useRef<Tone.Loop | null>(null);
+  const toneRef = useRef<ToneModule | null>(null);
+  const loopRef = useRef<InstanceType<ToneModule['Loop']> | null>(null);
 
   const progressionTokens = progression.split(/[-,|]+/).map((token) => token.trim()).filter(Boolean);
   const chords = progressionTokens.map(parseChord);
@@ -122,8 +123,8 @@ export default function JamStudio({ initialProgression = 'Am - F - C - G' }: { i
   }, [mixLevels]);
 
   useEffect(() => () => {
-    Tone.Transport.stop();
-    Tone.Transport.cancel(0);
+    toneRef.current?.Transport.stop();
+    toneRef.current?.Transport.cancel(0);
     const instruments = instrumentsRef.current;
     if (instruments) {
       loopRef.current?.dispose();
@@ -136,8 +137,8 @@ export default function JamStudio({ initialProgression = 'Am - F - C - G' }: { i
   }, []);
 
   const stop = () => {
-    Tone.Transport.stop();
-    Tone.Transport.cancel(0);
+    toneRef.current?.Transport.stop();
+    toneRef.current?.Transport.cancel(0);
     loopRef.current?.dispose();
     loopRef.current = null;
     setPlaying(false);
@@ -149,9 +150,15 @@ export default function JamStudio({ initialProgression = 'Am - F - C - G' }: { i
       setError('Remove or correct invalid chords before starting the track.');
       return;
     }
+    const starting = startToneFromGesture();
+    if (!starting) {
+      setError('Audio is loading. Try again when it finishes.');
+      return;
+    }
     try {
-      await Tone.start();
-      const instruments = instrumentsRef.current ?? makeInstruments();
+      const Tone = await starting;
+      toneRef.current = Tone;
+      const instruments = instrumentsRef.current ?? makeInstruments(Tone);
       instrumentsRef.current = instruments;
       applyMixLevels(instruments, mixLevels);
       stop();
@@ -189,20 +196,28 @@ export default function JamStudio({ initialProgression = 'Am - F - C - G' }: { i
       setPlaying(true);
     } catch (audioError) {
       setError(audioError instanceof Error ? audioError.message : 'Audio could not be started.');
+      reportAudioError(audioError, 'Jam Studio audio could not be started.');
     }
   };
 
   const testSound = async () => {
     setError('');
+    const starting = startToneFromGesture();
+    if (!starting) {
+      setError('Audio is loading. Try again when it finishes.');
+      return;
+    }
     try {
-      await Tone.start();
-      const instruments = instrumentsRef.current ?? makeInstruments();
+      const Tone = await starting;
+      toneRef.current = Tone;
+      const instruments = instrumentsRef.current ?? makeInstruments(Tone);
       instrumentsRef.current = instruments;
       applyMixLevels(instruments, mixLevels);
       const testChord = [57, 60, 64].map((midi) => Tone.Frequency(midi, 'midi').toFrequency());
       pluckChord(instruments.chords, testChord, Tone.now());
     } catch (audioError) {
       setError(audioError instanceof Error ? audioError.message : 'Audio could not be started.');
+      reportAudioError(audioError, 'Jam Studio test sound could not be started.');
     }
   };
 
@@ -291,7 +306,7 @@ export default function JamStudio({ initialProgression = 'Am - F - C - G' }: { i
             </div>
           </details>
 
-          <div className="jam-actions"><button className="primary-button" onClick={playing ? stop : start}>{playing ? 'Stop track' : 'Start jam'}<span>{playing ? '■' : '▶'}</span></button><button className="secondary-button" disabled={playing} onClick={testSound}>Test sound</button></div>
+          <div className="jam-actions"><button className="primary-button" data-audio-control onClick={playing ? stop : start}>{playing ? 'Stop track' : 'Start jam'}<span>{playing ? '■' : '▶'}</span></button><button className="secondary-button" data-audio-control disabled={playing} onClick={testSound}>Test sound</button></div>
           {error && <p className="error-text" role="alert">{error}</p>}
         </section>
 

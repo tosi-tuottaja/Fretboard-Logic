@@ -647,6 +647,23 @@ body {
   color: var(--muted);
 }
 
+.app .audio-notice.loading {
+  color: var(--ink);
+  background: var(--surface);
+}
+
+.app .audio-notice.ready {
+  border-color: var(--screen-edge);
+  color: var(--display-cyan);
+  background: var(--screen-cyan);
+}
+
+.app .audio-notice.error {
+  border-color: var(--led-red);
+  color: var(--danger-text);
+  background: var(--badge-advanced-bg);
+}
+
 .app .support-copy {
   color: var(--ink);
   background: linear-gradient(180deg, var(--metal-top), var(--metal-bottom));

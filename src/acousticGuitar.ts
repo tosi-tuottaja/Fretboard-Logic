@@ -1,4 +1,4 @@
-import * as Tone from 'tone';
+import type { ToneModule } from './audioEngine';
 
 export type AcousticGuitar = {
   pluckFrequency: (frequency: number, time?: number) => void;
@@ -6,7 +6,7 @@ export type AcousticGuitar = {
   dispose: () => void;
 };
 
-export function createAcousticGuitar(polyphony = 8): AcousticGuitar {
+export function createAcousticGuitar(Tone: ToneModule, polyphony = 8): AcousticGuitar {
   const body = new Tone.EQ3({ low: 1.5, mid: -0.5, high: -2 });
   const room = new Tone.Freeverb({ roomSize: 0.45, dampening: 5200, wet: 0.12 }).toDestination();
   body.connect(room);

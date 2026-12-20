@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import * as Tone from 'tone';
 import { TUNINGS } from './musicTheory';
 import { createAcousticGuitar, type AcousticGuitar } from './acousticGuitar';
+import { reportAudioError, startToneFromGesture } from './audioEngine';
 
 type Skill = 'Sweep picking' | 'Alternate picking' | 'Legato' | 'String crossing' | 'Bends & vibrato' | 'Rhythm';
 type Level = 'Beginner' | 'Intermediate' | 'Advanced';
@@ -142,9 +142,14 @@ export default function TrainingRoom() {
   const playPreview = async () => {
     stopPreview();
     setAudioError('');
+    const starting = startToneFromGesture();
+    if (!starting) {
+      setAudioError('Audio is loading. Try again when it finishes.');
+      return;
+    }
     try {
-      await Tone.start();
-      if (!synthRef.current) synthRef.current = createAcousticGuitar(6);
+      const Tone = await starting;
+      if (!synthRef.current) synthRef.current = createAcousticGuitar(Tone, 6);
       const stepMs = 60000 / tempo / 2;
       exercise.positions.forEach((position, index) => {
         const timer = window.setTimeout(() => {
@@ -164,6 +169,7 @@ export default function TrainingRoom() {
       setIsPlaying(true);
     } catch (error) {
       setAudioError(error instanceof Error ? error.message : 'Audio could not be started.');
+      reportAudioError(error, 'Exercise preview audio could not be started.');
     }
   };
 
@@ -200,7 +206,7 @@ export default function TrainingRoom() {
           <Tablature title={exercise.title} positions={exercise.positions} activePosition={activePosition} />
           <div className="practice-controls">
             <label className="tempo-control"><span>TEMPO</span><input type="range" min="40" max="180" value={tempo} onChange={(event) => setTempo(Number(event.target.value))} /><b>{tempo}</b></label>
-            <div className="practice-buttons"><button className="primary-button" onClick={isPlaying ? stopPreview : playPreview}>{isPlaying ? 'Stop preview' : 'Play preview'}</button><button className="secondary-button" onClick={markComplete}>{completed.includes(exercise.id) ? 'Completed' : 'Mark complete'}</button></div>
+            <div className="practice-buttons"><button className="primary-button" data-audio-control onClick={isPlaying ? stopPreview : playPreview}>{isPlaying ? 'Stop preview' : 'Play preview'}</button><button className="secondary-button" onClick={markComplete}>{completed.includes(exercise.id) ? 'Completed' : 'Mark complete'}</button></div>
           </div>
           {audioError && <p className="error-text">{audioError}</p>}
         </section>

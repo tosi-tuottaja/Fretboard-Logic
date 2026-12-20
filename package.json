@@ -5,7 +5,8 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc -b && vite build",
+    "build": "npm run check:tone-imports && tsc -b && vite build",
+    "check:tone-imports": "node scripts/check-tone-imports.mjs",
     "lint": "oxlint",
     "preview": "vite preview",
     "test": "vitest run"
