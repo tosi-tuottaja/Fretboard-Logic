@@ -17,11 +17,12 @@ import {
 import { createAcousticGuitar, type AcousticGuitar } from './acousticGuitar';
 import JamStudio from './JamStudio';
 import ChordStudio from './ChordStudio';
+import LearnStudio from './LearnStudio';
 import TrainingRoom from './TrainingRoom';
 import './App.css';
 import './theme.css';
 
-type View = 'home' | 'fretboard' | 'practice' | 'jam' | 'chords';
+type View = 'home' | 'fretboard' | 'practice' | 'jam' | 'chords' | 'learn';
 type DisplayMode = 'interval' | 'note' | 'both';
 type FretboardMode = 'scale' | 'chromatic';
 type DrillId = 'octave' | 'chord-tones' | 'single-string' | 'b-string' | 'ear';
@@ -300,7 +301,7 @@ function App() {
           <span className="brand-symbol" aria-hidden="true">F</span><span>Fretboard Logic</span>
         </button>
         <nav className="main-nav" aria-label="Main navigation">
-          {(['home', 'practice', 'fretboard', 'chords', 'jam'] as View[]).map((view) => <button key={view} className={activeView === view ? 'active' : ''} onClick={() => { if (view !== activeView) stopScalePreview(); setActiveView(view); }}>{view === 'home' ? 'Home' : view === 'fretboard' ? 'Fretboard' : view === 'practice' ? 'Practice' : view === 'chords' ? 'Chords' : 'Jam Studio'}</button>)}
+          {(['home', 'practice', 'learn', 'fretboard', 'chords', 'jam'] as View[]).map((view) => <button key={view} className={activeView === view ? 'active' : ''} onClick={() => { if (view !== activeView) stopScalePreview(); setActiveView(view); }}>{view === 'home' ? 'Home' : view === 'fretboard' ? 'Fretboard' : view === 'practice' ? 'Practice' : view === 'learn' ? 'Learn' : view === 'chords' ? 'Chords' : 'Jam Studio'}</button>)}
         </nav>
         <div className="topbar-actions">
           {activeView === 'fretboard' && <button className="icon-button drawer-toggle" onClick={() => setShowControls((value) => !value)} aria-expanded={showControls}>Setup</button>}
@@ -309,6 +310,7 @@ function App() {
 
       {activeView === 'home' ? <HomePage onNavigate={setActiveView} />
         : activeView === 'practice' ? <TrainingRoom />
+        : activeView === 'learn' ? <LearnStudio onNavigate={setActiveView} />
         : activeView === 'chords' ? <ChordStudio onOpenJam={(value) => { setJamProgression(value); setActiveView('jam'); }} />
         : activeView === 'jam' ? <JamStudio initialProgression={jamProgression} />
         : <main className={`workspace ${showTools ? '' : 'tools-hidden'}`}>
@@ -423,23 +425,27 @@ function HomePage({ onNavigate }: { onNavigate: (view: View) => void }) {
         </div>
       </section>
 
-      <div className="home-section-heading"><div><span className="eyebrow">YOUR WORKSPACE</span><h2>Choose what to work on</h2></div><span className="section-aside">Practice · Fretboard · Chords · Jam</span></div>
+      <div className="home-section-heading"><div><span className="eyebrow">YOUR WORKSPACE</span><h2>Choose what to work on</h2></div><span className="section-aside">Practice · Learn · Fretboard · Chords · Jam</span></div>
       <section className="home-feature-grid" aria-label="Practice areas">
         <button className="home-feature-card practice-feature" onClick={() => onNavigate('practice')}>
           <span className="feature-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="13" r="7.5" /><path d="M12 9v4l2.8 1.8M9 2.5h6M12 2.5v3" /></svg></span>
           <span className="feature-label">01 · BUILD SKILL</span><h3>Practice</h3><p>Guided work on picking, sweep technique, legato, rhythm, and more.</p><span className="feature-link">Explore exercises <b aria-hidden="true">↗</b></span>
         </button>
+        <button className="home-feature-card learn-feature" onClick={() => onNavigate('learn')}>
+          <span className="feature-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 5.5c2.8-.9 5.5-.5 8 1.2v12c-2.5-1.7-5.2-2.1-8-1.2zM20 5.5c-2.8-.9-5.5-.5-8 1.2v12c2.5-1.7 5.2-2.1 8-1.2z" /><path d="M7 9h2M7 12h2M15 9h2M15 12h2" /></svg></span>
+          <span className="feature-label">02 · LEARN MUSIC</span><h3>Learn</h3><p>Clear guitar lessons from first notes and open chords to ear training and harmony.</p><span className="feature-link">Explore the learning path <b aria-hidden="true">↗</b></span>
+        </button>
         <button className="home-feature-card jam-feature" onClick={() => onNavigate('jam')}>
           <span className="feature-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M3 13h2l2-6 3.2 12 3.2-15 3.1 12 2-6H21" /></svg></span>
-          <span className="feature-label">02 · MAKE MUSIC</span><h3>Jam Studio</h3><p>Choose a chord progression and shape a track to play along with.</p><span className="feature-link">Create a backing track <b aria-hidden="true">↗</b></span>
+          <span className="feature-label">03 · MAKE MUSIC</span><h3>Jam Studio</h3><p>Choose a chord progression and shape a track to play along with.</p><span className="feature-link">Create a backing track <b aria-hidden="true">↗</b></span>
         </button>
         <button className="home-feature-card fretboard-feature" onClick={() => onNavigate('fretboard')}>
           <span className="feature-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 4v16M9 4v16M15 4v16M20 4v16M2 8h20M2 13h20M2 18h20" /><circle cx="12" cy="13" r="1.6" /></svg></span>
-          <span className="feature-label">03 · FIND YOUR WAY</span><h3>Fretboard</h3><p>Map notes, scales, positions, and chords across the neck.</p><span className="feature-link">Open the fretboard <b aria-hidden="true">↗</b></span>
+          <span className="feature-label">04 · FIND YOUR WAY</span><h3>Fretboard</h3><p>Map notes, scales, positions, and chords across the neck.</p><span className="feature-link">Open the fretboard <b aria-hidden="true">↗</b></span>
         </button>
         <button className="home-feature-card chord-feature" onClick={() => onNavigate('chords')}>
           <span className="feature-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 3v18M12 3v18M19 3v18M2 8h20M2 13h20M2 18h20" /><circle cx="5" cy="13" r="1.5" /><circle cx="12" cy="8" r="1.5" /><circle cx="19" cy="18" r="1.5" /></svg></span>
-          <span className="feature-label">04 · STUDY HARMONY</span><h3>Chord Studio</h3><p>Learn chord formulas, find voicings, and build progressions.</p><span className="feature-link">Explore chords <b aria-hidden="true">↗</b></span>
+          <span className="feature-label">05 · STUDY HARMONY</span><h3>Chord Studio</h3><p>Learn chord formulas, find voicings, and build progressions.</p><span className="feature-link">Explore chords <b aria-hidden="true">↗</b></span>
         </button>
       </section>
 

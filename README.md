@@ -12,6 +12,7 @@ npm run dev
 ## Features
 
 - Home screen with dedicated practice, fretboard, chord, and jam spaces
+- Learn Studio with beginner-to-expert guides for fretboard notes, open chords, harmony, ear training, melody, and chord voicings
 - Technique library with beginner-to-advanced exercises, including six sweep-picking patterns
 - Interactive six-string tablature with note highlighting during exercise playback
 - Browser-generated acoustic guitar-model tones for fretboard notes, chord playbacks, exercise previews, and Jam Studio
