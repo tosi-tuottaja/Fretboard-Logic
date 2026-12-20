@@ -82,7 +82,7 @@ function App() {
   const [scalePreviewPlaying, setScalePreviewPlaying] = useState(false);
   const [scalePreviewStep, setScalePreviewStep] = useState<number | null>(null);
   const [tuningName, setTuningName] = useState('Standard E');
-  const [savedTunings, setSavedTunings] = useState<SavedTuning[]>(() => readStorage('fretboard-custom-tunings', []));
+  const [savedTunings, setSavedTunings] = useState<SavedTuning[]>(() => readStorage('jammatrix-custom-tunings', []));
   const [fretboardMode, setFretboardMode] = useState<FretboardMode>('scale');
   const [displayMode, setDisplayMode] = useState<DisplayMode>('interval');
   const [hideOutOfScale, setHideOutOfScale] = useState(false);
@@ -94,8 +94,8 @@ function App() {
   const [drillRunning, setDrillRunning] = useState(false);
   const [challenge, setChallenge] = useState<DrillChallenge | null>(null);
   const [feedback, setFeedback] = useState('Choose a drill, then start a round.');
-  const [stats, setStats] = useState<DrillStats>(() => readStorage('fretboard-drill-stats', { attempts: 0, correct: 0, streak: 0, bestStreak: 0 }));
-  const [progression, setProgression] = useState(() => readStorage('fretboard-progression', 'Am - F - C - G'));
+  const [stats, setStats] = useState<DrillStats>(() => readStorage('jammatrix-drill-stats', { attempts: 0, correct: 0, streak: 0, bestStreak: 0 }));
+  const [progression, setProgression] = useState(() => readStorage('jammatrix-progression', 'Am - F - C - G'));
   const [jamProgression, setJamProgression] = useState('Am - F - C - G');
   const [customName, setCustomName] = useState('My tuning');
   const [customPitches, setCustomPitches] = useState('40, 45, 50, 55, 59, 64');
@@ -127,16 +127,16 @@ function App() {
   const scalePreviewMidi = scalePreviewStep === null ? null : scaleRootMidi + scalePreviewOffsets[scalePreviewStep];
 
   useEffect(() => {
-    localStorage.setItem('fretboard-custom-tunings', JSON.stringify(savedTunings));
+    localStorage.setItem('jammatrix-custom-tunings', JSON.stringify(savedTunings));
     for (const saved of savedTunings) TUNINGS[saved.name] = saved.pitches;
   }, [savedTunings]);
 
   useEffect(() => {
-    localStorage.setItem('fretboard-drill-stats', JSON.stringify(stats));
+    localStorage.setItem('jammatrix-drill-stats', JSON.stringify(stats));
   }, [stats]);
 
   useEffect(() => {
-    localStorage.setItem('fretboard-progression', JSON.stringify(progression));
+    localStorage.setItem('jammatrix-progression', JSON.stringify(progression));
   }, [progression]);
 
   useEffect(() => () => {
@@ -298,8 +298,8 @@ function App() {
   return (
     <div className="app">
       <header className="topbar">
-        <button className="brand-mark" onClick={() => { stopScalePreview(); setActiveView('home'); }} aria-label="Fretboard Logic home">
-          <span className="brand-symbol" aria-hidden="true">F</span><span>Fretboard Logic</span>
+        <button className="brand-mark" onClick={() => { stopScalePreview(); setActiveView('home'); }} aria-label="JamMatrix home">
+          <span className="brand-symbol" aria-hidden="true">J</span><span>JamMatrix</span>
         </button>
         <nav className="main-nav" aria-label="Main navigation">
           {(['home', 'practice', 'learn', 'fretboard', 'chords', 'jam'] as View[]).map((view) => <button key={view} className={activeView === view ? 'active' : ''} onClick={() => { if (view !== activeView) stopScalePreview(); setActiveView(view); }}>{view === 'home' ? 'Home' : view === 'fretboard' ? 'Fretboard' : view === 'practice' ? 'Practice' : view === 'learn' ? 'Learn' : view === 'chords' ? 'Chords' : 'Jam Studio'}</button>)}
@@ -392,7 +392,7 @@ function App() {
 
         </aside>}
       </main>}
-      <footer className="bottom-bar"><span>FRETBOARD LOGIC</span><SupportPanel /><span>Practice data stays on this device</span></footer>
+      <footer className="bottom-bar"><span>JAMMATRIX</span><SupportPanel /><span>Practice data stays on this device</span></footer>
     </div>
   );
 }

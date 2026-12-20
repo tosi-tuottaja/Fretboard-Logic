@@ -86,7 +86,7 @@ function Tablature({ title, positions, activePosition }: { title: string; positi
 
 function readCompleted(): string[] {
   try {
-    const value: unknown = JSON.parse(localStorage.getItem('guitartrainer-completed-exercises') ?? '[]');
+    const value: unknown = JSON.parse(localStorage.getItem('jammatrix-completed-exercises') ?? '[]');
     return Array.isArray(value) && value.every((item) => typeof item === 'string') ? value : [];
   } catch {
     return [];
@@ -111,7 +111,7 @@ export default function TrainingRoom() {
   const exercise = EXERCISES.find((item) => item.id === exerciseId) ?? visibleExercises[0] ?? EXERCISES[0];
 
   useEffect(() => {
-    window.localStorage.setItem('guitartrainer-completed-exercises', JSON.stringify(completed));
+    window.localStorage.setItem('jammatrix-completed-exercises', JSON.stringify(completed));
   }, [completed]);
 
   useEffect(() => () => {

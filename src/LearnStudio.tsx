@@ -228,7 +228,7 @@ const LESSONS: LearningLesson[] = [
 ];
 
 const LESSON_IDS = new Set(LESSONS.map((lesson) => lesson.id));
-const PROGRESS_KEY = 'fretboard-learning-lessons';
+const PROGRESS_KEY = 'jammatrix-learning-lessons';
 
 function readCompletedLessons(): string[] {
   try {

@@ -1,6 +1,6 @@
-# Fretboard Logic
+# JamMatrix
 
-A local-first electric guitar practice app built with React, TypeScript, Vite, and Tone.js.
+A local-first electric guitar practice app built with React 19, TypeScript, Vite, and Tone.js.
 
 ## Run locally
 
@@ -33,18 +33,15 @@ npm run dev
 ```sh
 npm run build
 npm run lint
+npm test
 ```
 
-## Deploy to Cloudflare Pages
+## Support
 
-Connect the repository to Cloudflare Pages with these build settings:
+The optional footer support panel appears when a wallet address or alternative support link is configured. Set the public Solana receive address, network details, and any alternative link in [`src/supportConfig.ts`](./src/supportConfig.ts). Never commit a seed phrase or private key; only a public receive address belongs in that file.
 
-- Framework preset: **Vite**
-- Build command: `npm run build`
-- Build output directory: `dist`
-- Root directory: `/`
-- Node.js version: `22` (set the `NODE_VERSION` build environment variable)
+## Deploy to Cloudflare Workers static assets
 
-No secrets or application environment variables are required. The `public/_headers` file is copied into `dist` and configures security headers for deployed assets. Its CSP permits `blob:` in `script-src` and `connect-src` because Tone.js creates and loads the guitar `AudioWorklet` from a blob URL; this is required for guitar audio. Pages serves the root `index.html` as the SPA fallback because the build has no top-level `404.html`.
+Build the static site with `npm run build` and configure Cloudflare Workers static assets to serve the generated `dist` directory. Ensure `public/_headers` is applied to deployed responses; Vite copies it into `dist`. Its CSP permits `blob:` in `script-src` and `connect-src` because Tone.js creates and loads the guitar `AudioWorklet` from a blob URL; this is required for guitar audio. No secrets or application environment variables are required.
 
 To check the production build locally, run `npm run build` followed by `npm run preview`.
