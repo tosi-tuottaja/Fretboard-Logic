@@ -1688,6 +1688,14 @@ figure {
 .bottom-bar span:first-child { color: var(--muted); font-weight: 700; letter-spacing: .07em; }
 .bottom-bar span:last-child { margin-left: auto; }
 
+.studio-loading {
+  min-height: min(58vh, 520px);
+  display: grid;
+  place-items: center;
+  padding: 32px;
+  font-size: 12px;
+}
+
 .support-trigger {
   min-height: 36px;
   padding: 4px 0;

@@ -643,6 +643,10 @@ body {
   box-shadow: var(--shadow);
 }
 
+.app .studio-loading {
+  color: var(--muted);
+}
+
 .app .support-copy {
   color: var(--ink);
   background: linear-gradient(180deg, var(--metal-top), var(--metal-bottom));

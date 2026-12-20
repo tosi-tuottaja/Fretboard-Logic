@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import * as Tone from 'tone';
 import {
   TUNINGS,
@@ -15,13 +15,14 @@ import {
   type PitchClass,
 } from './musicTheory';
 import { createAcousticGuitar, type AcousticGuitar } from './acousticGuitar';
-import JamStudio from './JamStudio';
-import ChordStudio from './ChordStudio';
-import LearnStudio from './LearnStudio';
-import TrainingRoom from './TrainingRoom';
 import SupportPanel from './SupportPanel';
 import './App.css';
 import './theme.css';
+
+const JamStudio = lazy(() => import('./JamStudio'));
+const ChordStudio = lazy(() => import('./ChordStudio'));
+const LearnStudio = lazy(() => import('./LearnStudio'));
+const TrainingRoom = lazy(() => import('./TrainingRoom'));
 
 type View = 'home' | 'fretboard' | 'practice' | 'jam' | 'chords' | 'learn';
 type DisplayMode = 'interval' | 'note' | 'both';
@@ -309,12 +310,13 @@ function App() {
         </div>
       </header>
 
-      {activeView === 'home' ? <HomePage onNavigate={setActiveView} />
-        : activeView === 'practice' ? <TrainingRoom />
-        : activeView === 'learn' ? <LearnStudio onNavigate={setActiveView} />
-        : activeView === 'chords' ? <ChordStudio onOpenJam={(value) => { setJamProgression(value); setActiveView('jam'); }} />
-        : activeView === 'jam' ? <JamStudio initialProgression={jamProgression} />
-        : <main className={`workspace ${showTools ? '' : 'tools-hidden'}`}>
+      <Suspense fallback={<main className="studio-loading" role="status">Loading studio…</main>}>
+        {activeView === 'home' ? <HomePage onNavigate={setActiveView} />
+          : activeView === 'practice' ? <TrainingRoom />
+          : activeView === 'learn' ? <LearnStudio onNavigate={setActiveView} />
+          : activeView === 'chords' ? <ChordStudio onOpenJam={(value) => { setJamProgression(value); setActiveView('jam'); }} />
+          : activeView === 'jam' ? <JamStudio initialProgression={jamProgression} />
+          : <main className={`workspace ${showTools ? '' : 'tools-hidden'}`}>
         <section className={`setup-drawer ${showControls ? '' : 'collapsed'}`} aria-label="Fretboard setup">
           <div className="drawer-heading"><div><span className="eyebrow">FRETBOARD SETUP</span><h1>Fretboard settings</h1></div></div>
           <div className={`setup-grid ${fretboardMode === 'chromatic' ? 'chromatic-mode' : ''}`}>
@@ -391,7 +393,8 @@ function App() {
           <section className="tool-panel progression-panel"><div className="panel-heading"><div><span className="eyebrow">04 / PLAY BY EAR</span><h2>Progression desk</h2></div><span className="mini-display">KEY {root}</span></div><label className="progression-input"><span>CHORDS · SEPARATE WITH DASHES</span><input value={progression} onChange={(event) => setProgression(event.target.value)} /></label><div className="progression-flow">{progressionAnalysis.map((chord, index) => <div className="progression-chord" key={`${chord.name}-${index}`}><b>{chord.name}</b><small>{chord.roman}</small></div>)}</div><div className="audio-controls"><button className={droneOn ? 'control-active' : ''} onClick={() => setDroneOn((value) => !value)}><span className="audio-icon">◉</span> {droneOn ? 'DRONE ON' : 'ROOT DRONE'}</button><button className={metronomeOn ? 'control-active' : ''} onClick={() => setMetronomeOn((value) => !value)}><span className="audio-icon">◷</span> {metronomeOn ? 'CLICK ON' : 'CLICK OFF'}</button></div>{metronomeOn && <label className="tempo-control"><span>TEMPO</span><input type="range" min="50" max="180" value={bpm} onChange={(event) => setBpm(Number(event.target.value))} /><b>{bpm}</b></label>}</section>
 
         </aside>}
-      </main>}
+        </main>}
+      </Suspense>
       <footer className="bottom-bar"><span>JAMMATRIX</span><SupportPanel /><span>Practice data stays on this device</span></footer>
     </div>
   );
