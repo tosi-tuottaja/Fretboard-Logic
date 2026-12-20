@@ -19,6 +19,7 @@ import JamStudio from './JamStudio';
 import ChordStudio from './ChordStudio';
 import LearnStudio from './LearnStudio';
 import TrainingRoom from './TrainingRoom';
+import SupportPanel from './SupportPanel';
 import './App.css';
 import './theme.css';
 
@@ -391,7 +392,7 @@ function App() {
 
         </aside>}
       </main>}
-      <footer className="bottom-bar"><span>FRETBOARD LOGIC</span><span>Practice data stays on this device</span></footer>
+      <footer className="bottom-bar"><span>FRETBOARD LOGIC</span><SupportPanel /><span>Practice data stays on this device</span></footer>
     </div>
   );
 }

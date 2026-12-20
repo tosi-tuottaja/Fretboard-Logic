@@ -1673,6 +1673,7 @@ figure {
 .audio-icon { padding-right: 4px; font-size: 12px; }
 .progression-panel .tempo-control { margin-top: 10px; }
 .bottom-bar {
+  position: relative;
   min-height: 48px;
   display: flex;
   align-items: center;
@@ -1686,6 +1687,39 @@ figure {
 
 .bottom-bar span:first-child { color: var(--muted); font-weight: 700; letter-spacing: .07em; }
 .bottom-bar span:last-child { margin-left: auto; }
+
+.support-trigger {
+  min-height: 36px;
+  padding: 4px 0;
+  border: 0;
+  color: var(--muted);
+  background: transparent;
+  font-size: 10px;
+  cursor: pointer;
+}
+.support-trigger:hover { color: var(--ink); text-decoration: underline; }
+.support-panel {
+  position: absolute;
+  z-index: 30;
+  bottom: calc(100% + 10px);
+  left: 50%;
+  width: min(420px, calc(100vw - 32px));
+  display: grid;
+  gap: 12px;
+  padding: 18px;
+  border: 1px solid var(--control-edge);
+  border-radius: 14px;
+  transform: translateX(-50%);
+}
+.support-panel[hidden] { display: none; }
+.support-panel h2 { color: var(--ink); font-size: 15px; }
+.support-panel p { color: var(--muted); font-size: 11px; line-height: 1.6; }
+.support-address-row { display: grid; gap: 10px; }
+.support-address { min-width: 0; color: var(--ink); overflow-wrap: anywhere; user-select: all; }
+.support-copy { justify-self: start; min-height: 36px; padding: 0 12px; border: 1px solid var(--control-edge); border-radius: 8px; cursor: pointer; }
+.support-network-notice { padding: 10px; border: 1px solid var(--control-edge-soft); border-radius: 8px; }
+.support-copy-status { min-height: 1em; color: var(--display-cyan); font-size: 10px; }
+.support-alt-link { color: var(--display-cyan); font-size: 11px; overflow-wrap: anywhere; }
 
 @media (max-width: 1120px) {
   .topbar { grid-template-columns: minmax(150px, 1fr) auto minmax(80px, .4fr); gap: 12px; padding-inline: 24px; }
